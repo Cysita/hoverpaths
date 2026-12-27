@@ -2,13 +2,15 @@
 
 鼠标斜着移向子菜单最后一项，经过相邻行时，原菜单会不会消失？如果用户确实想换行，又要等多久？Hoverpaths 用 Playwright 在 Chromium 中同时测这两件事。
 
-[English · 完整配置与 API](README.md) · [手动体验页源码](demo/index.html) · [横向菜单配置](examples/transit.json)
+[查看交互报告](https://cysita.github.io/hoverpaths/) · [手动体验菜单](https://cysita.github.io/hoverpaths/playground.html) · [English · 完整配置与 API](README.md) · [横向菜单配置](examples/transit.json)
+
+在报告里先看 **Instant → Diagonal**，再点 **Fixed delay → Quick switch** 比较。在线报告可回放 12 次 Chromium 实测记录，新的 Playwright 测试需在本地运行。
 
 ![实测报告，红叉标出斜穿时相邻菜单第一次抢先打开的位置，虚线是故障后鼠标继续走过的路线。](docs/report.png)
 
 ## 快速体验
 
-准备 Node.js 22+ 和 npm，在克隆的仓库内运行以下命令。
+[下载源码 ZIP](https://github.com/Cysita/hoverpaths/archive/refs/tags/v0.1.0.zip) 并解压，或克隆仓库。准备 Node.js 22+ 和 npm，在含有 `package.json` 的目录运行以下命令。
 
 ```sh
 npm ci

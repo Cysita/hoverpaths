@@ -2,7 +2,9 @@
 
 **Will the submenu survive a diagonal move? Can the next row still open quickly?** Test both with the same Playwright mouse, then take the failing path back to your suite.
 
-[简体中文](README.zh-CN.md) · [Interactive menu](demo/index.html) · [Local page example](examples/transit.json)
+[Explore the recorded report](https://cysita.github.io/hoverpaths/) · [Try the menu by hand](https://cysita.github.io/hoverpaths/playground.html) · [简体中文](README.zh-CN.md) · [Local page example](examples/transit.json)
+
+In the report, compare **Instant → Diagonal** with **Fixed delay → Quick switch**. The online report replays 12 recorded Chromium runs. Run new Playwright checks locally.
 
 ![Real Chromium run. Instant switching loses the submenu on two paths. A fixed delay keeps it open but misses the quick-switch budget.](docs/report.png)
 
@@ -10,7 +12,7 @@ The red × marks the first observed loss on this diagonal. The dashed part shows
 
 ## Try it
 
-In a clone, run these commands with **Node.js 22+** and npm.
+[Download the source ZIP](https://github.com/Cysita/hoverpaths/archive/refs/tags/v0.1.0.zip) and extract it, or clone this repository. In the folder containing `package.json`, run these commands with **Node.js 22+** and npm.
 
 ```sh
 npm ci
