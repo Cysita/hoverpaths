@@ -1,18 +1,18 @@
-# Hoverpaths
+# [Hoverpaths](https://cysita.github.io/hoverpaths/)
 
 **Will the submenu survive a diagonal move? Can the next row still open quickly?** Test both with the same Playwright mouse, then take the failing path back to your suite.
 
-[Explore the recorded report](https://cysita.github.io/hoverpaths/) · [Try the menu by hand](https://cysita.github.io/hoverpaths/playground.html) · [简体中文](README.zh-CN.md) · [Local page example](examples/transit.json)
+[See the diagonal fail](https://cysita.github.io/hoverpaths/#instant-diagonal) · [Try it by hand](https://cysita.github.io/hoverpaths/playground.html#instant-diagonal) · [Run a Base UI menu](#try-a-real-base-ui-menu) · [简体中文](README.zh-CN.md)
 
-In the report, compare **Instant → Diagonal** with **Fixed delay → Quick switch**. The online report replays 12 recorded Chromium runs. Run new Playwright checks locally.
+Compare that diagonal with [a slow switch](https://cysita.github.io/hoverpaths/#delay-switch) and [a successful crossing](https://cysita.github.io/hoverpaths/#aim-diagonal). The online report replays 12 Chromium recordings. Choose **Playwright test** on any path to download a regression test for local use.
 
-![Real Chromium run. Instant switching loses the submenu on two paths. A fixed delay keeps it open but misses the quick-switch budget.](docs/report.png)
+[![Real Chromium run. Instant switching loses the submenu on two paths. A fixed delay keeps it open but misses the quick-switch budget.](docs/report.png)](https://cysita.github.io/hoverpaths/#instant-diagonal)
 
 The red × marks the first observed loss on this diagonal. The dashed part shows where the mouse went **after** the menu changed. The image behind it is the starting layout. Select a cell in the generated HTML and scrub the timeline. **Target** tracks visibility. **Target hit** shows when the pointer actually hit the destination.
 
 ## Try it
 
-[Download the source ZIP](https://github.com/Cysita/hoverpaths/archive/refs/tags/v0.1.0.zip) and extract it, or clone this repository. In the folder containing `package.json`, run these commands with **Node.js 22+** and npm.
+[Download the v0.2.0 source ZIP](https://github.com/Cysita/hoverpaths/archive/refs/tags/v0.2.0.zip) and extract it, or clone this repository. See [what changed in v0.2.0](https://github.com/Cysita/hoverpaths/releases/tag/v0.2.0). In the root folder, run these commands with **Node.js 22+** and npm.
 
 ```sh
 npm ci
@@ -20,7 +20,7 @@ npx playwright install chromium
 npm run demo
 ```
 
-Open **`hoverpaths-report/index.html`** directly in a browser. No server, account or npm publication needed. For a hands-on comparison, open `demo/index.html` locally and try to reach Hibiscus from Dawn.
+Open **`hoverpaths-report/index.html`** directly in a browser. Choose **Try by hand** to practice the selected path and **Replay this path** to return to the recording. Both files work offline. On narrow screens, select **Show paths** to change cases.
 
 | Palette menu policy | Elbow | Diagonal | Pause on sibling | Quick switch |
 | --- | --- | --- | --- | --- |
@@ -29,6 +29,16 @@ Open **`hoverpaths-report/index.html`** directly in a browser. No server, accoun
 | Directional grace | Reached | Reached | Reached | In time |
 
 These are the **expected outcomes of the demo**, including three deliberate failures. The directional example grants 240 ms of grace when moving right. Try increasing `pauseMs` to 350 in its saved pause case to see the limit. None of these toy policies is a production recommendation.
+
+**[React Aria case study · One 8 px move or two 4 px moves?](docs/case-studies/react-aria-submenu.md)** A separate Playwright script clicked the same destination after each gesture. With a 24-step diagonal and no added wait, the action fired 3/3 times after one nudge and 0/3 after two. The built-in demo checks hover and hit testing only.
+
+## Turn a recording into a regression test
+
+1. Open [Instant / Diagonal](https://cysita.github.io/hoverpaths/#instant-diagonal). Choose **Playwright test → Download .spec.mjs**, or copy the code into `hoverpaths.spec.mjs` in the checkout root.
+2. For a custom report, also save the named `case-NN.json` next to the test and keep your app running. Built-in demo tests include their case.
+3. After the installation steps above, run `npx playwright test hoverpaths.spec.mjs`. The test expects a pass. The instant diagonal should go red with `diverted`. Change `"demo": "instant"` to `"demo": "aim"` in that test and rerun it to see the same path go green.
+
+The generated test uses `playwright/test` from this checkout, with no extra runner package. It calls `replayCase(page, saved)` for one route in a fresh context with service workers disabled. For apps that require sign-in or other setup, use the [lower-level probe](#inside-playwright-test) in your own suite.
 
 ## Check your own menu
 
@@ -57,10 +67,31 @@ The default signal is `aria-expanded="true"` on the open trigger and `"false"` o
 | --- | --- |
 | `"open": "#toolbar-button"` | Click once before hovering, for menus behind a launcher. |
 | `"state": { "attribute": "data-state", "open": "open", "closed": "closed" }` | Read these two exact values on both triggers. Works with lazily mounted submenu content. |
+| `"state": { "attribute": "data-popup-open", "mode": "presence" }` | An attribute on the trigger means open, even if its value is empty. Closing removes it. Submenus can mount on demand in a portal. |
 | `"panels": { "trigger": "#file-panel", "sibling": "#edit-panel" }` | Use visibility instead of attributes. Both panels must stay mounted. The first must contain the target. |
 | `"timeoutMs": 2500, "warmupMs": 80` | Setup timeout per wait, then extra time after opening for layout to settle. |
 
 `state` and `panels` are mutually exclusive. Without `open`, the two triggers must be available on load. Keep them and the relevant destination points in the viewport. For a horizontal example with a launcher and two panels, run `npm run serve` in one terminal and `npm run check -- examples/transit.json --snapshots` in another. That example intentionally returns **1** on two intercepted paths. Stop the loopback server with Ctrl+C.
+
+In presence mode, both trigger nodes must stay mounted. A missing trigger gives an unknown state. Setup is invalid unless only the first trigger has the marker. An attribute set to the literal string `"false"` is still present, so use exact values for `aria-expanded`. The marker depends on your markup, e.g. [Base UI's `data-popup-open`](https://base-ui.com/react/components/menu) or [React Aria's `data-open`](https://react-aria.adobe.com/Menu). Verify the actual DOM before choosing it.
+
+### Try a real Base UI menu
+
+The optional [React example](examples/base-ui/menu.jsx) uses two Base UI submenu triggers and mounts their popups on demand. Its [configuration](examples/base-ui/menu.json) opens **Artwork actions** and compares moving to **Export as → PDF** with switching to **Copy as**. Run from the checkout root. The example has its own lockfile and bundles in memory on localhost.
+
+```sh
+npm ci --prefix examples/base-ui --ignore-scripts
+npm start --prefix examples/base-ui
+```
+
+Open [the local menu](http://127.0.0.1:4174/) or run in another terminal, then stop the server with Ctrl+C.
+
+```sh
+npm run check -- examples/base-ui/menu.json --out hoverpaths-report/artwork
+npm run check -- hoverpaths-report/artwork/case-05.json --out hoverpaths-report/reverse
+```
+
+On one local Chromium 148 run with Base UI 1.10.0 and React 18.3.1, the elbow, diagonal and 8 px reverse start reached PDF. A 120 ms pause closed the original submenu. The switch took 142 ms in this run and 169 ms in another, crossing the 160 ms budget. Exit **1** is possible. These are observations of this fixture, with no claim about other apps or versions.
 
 ### Shape the path
 
@@ -71,6 +102,7 @@ Omit `routes` to run all four presets. To compare speeds, angles or budgets, add
   "viewport": { "width": 1200, "height": 800 },
   "routes": [
     "elbow",
+    { "kind": "diagonal", "label": "Reverse start", "backtrackPx": 8 },
     { "kind": "diagonal", "label": "From the left", "from": [0.2, 0.5], "to": [0.18, 0.5], "durationMs": 320, "steps": 16 },
     { "kind": "pause", "pauseMs": 180 },
     { "kind": "switch", "budgetMs": 150 }
@@ -86,6 +118,10 @@ Omit `routes` to run all four presets. To compare speeds, angles or budgets, add
 | `diagonal` | 300 ms, 16 steps | Take the direct path through the sibling's original bounds. |
 | `pause` | 300 ms, 16 steps + 120 ms | Hold at the middle sampled point inside those bounds, then continue. |
 | `switch` | 80 ms, 5 steps | Move directly to the sibling. Default takeover budget is 160 ms. |
+
+**Reverse start.** Add `backtrackPx` to `diagonal` or `pause` for a [small move away before crossing](https://github.com/adobe/react-spectrum/issues/11145#issuecomment-7897253195). The first step moves away from the flyout along the horizontal axis for stacked rows, or vertically for side-by-side triggers. It must stay inside the trigger. The remaining steps go directly to the target. The total step count (at least three) and travel budget stay the same.
+
+**Input spacing.** The report compares the requested step interval with `maxMoveGapMs`, the largest gap between consecutive move event timestamps outside an intentional pause. `pauseGapMs` measures the interval across the hold, including the next step. The initial setup hover is excluded. Neither gap changes the verdict.
 
 ## Replay one failure
 
@@ -132,11 +168,15 @@ Each CLI case runs in a fresh Chromium context. Hoverpaths freezes the opening g
 
 **Privacy.** Use only trusted pages you control. The CLI accepts HTTP(S) on `localhost`, `127.0.0.1` or `[::1]`, disables service workers and rejects external requests it intercepts. Use separate network isolation if needed. Hoverpaths has no telemetry or upload. Reports and replays contain names, selectors, the full configured URL and interaction data. Avoid secrets in URLs or selectors. Custom checks use only element bounds for the graphic unless `--snapshots` is enabled. The demo includes cropped initial screenshots. Review artifacts before sharing.
 
-**Sharing the built-in demo.** The `index.html` produced by `npm run demo` is a standalone interactive recording of the palette runs. Share only that file from a fresh demo run. The separate `demo/index.html` lets visitors try the menu by hand. Both work on a static host. Running new probes requires Playwright locally.
+**Sharing.** Only the fixed `--demo` suite offers **Copy demo link**, which copies the public URL with one built-in path ID. Custom reports and single-case replays have no share control, leave the address unchanged and keep the configuration out of copied test code.
+
+Before sharing, inspect `*.local.json`, `case-*.json`, `trace-*.json`, the HTML and JSON in `hoverpaths-report/`, and Playwright's `test-results/`, `playwright-report/` and `blob-report/`. Failed tests can save **page text** in `test-results/**/error-context.md` even with screenshots off. Git ignores these default paths here. Keep custom `--out` folders under `hoverpaths-report/` or exclude them separately.
+
+**Static preview.** `npm run pages` reruns the demo, refreshes the two images in `docs/` and prints a fresh `pages/` directory containing only the two linked HTML files, preview image, license and `.nojekyll`. It does not publish. Share only this directory, never its parent or a mixed report folder.
 
 ## Why this exists
 
-[React Spectrum #11145](https://github.com/adobe/react-spectrum/issues/11145) and [OpenCode #59613](https://github.com/anomalyco/opencode/issues/59613) describe losing a submenu on the way to its last item. [Base UI #6256](https://github.com/mui/base-ui/issues/6256) shows the competing failure when neighboring triggers stop receiving input. [Floating UI](https://floating-ui.com/docs/usehover#safepolygon) and [Prediction Cone](https://github.com/Pavlusha311245/prediction-cone) offer menu behavior primitives. Hoverpaths measures what happens after you choose a policy. The fixtures here are original menus, independent of those projects.
+[React Spectrum #11145](https://github.com/adobe/react-spectrum/issues/11145) and [OpenCode #59613](https://github.com/anomalyco/opencode/issues/59613) describe losing a submenu on the way to its last item. [Base UI #6256](https://github.com/mui/base-ui/issues/6256) shows the competing failure when neighboring triggers stop receiving input. [Floating UI](https://floating-ui.com/docs/usehover#safepolygon) and [Prediction Cone](https://github.com/Pavlusha311245/prediction-cone) offer menu behavior primitives. Hoverpaths measures what happens after you choose a policy. The public palette demo is original. The independent Base UI example installs its dependencies locally.
 
 ## Verify this checkout
 

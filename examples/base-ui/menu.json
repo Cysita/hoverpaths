@@ -1,0 +1,15 @@
+{
+  "name": "Artwork",
+  "url": "http://127.0.0.1:4174/",
+  "menu": {
+    "open": "[data-launch]",
+    "trigger": "[data-row=export]",
+    "sibling": "[data-row=copy]",
+    "target": "[data-format=PDF]",
+    "state": { "attribute": "data-popup-open", "mode": "presence" }
+  },
+  "routes": [
+    "elbow", "diagonal", "pause", "switch",
+    { "kind": "diagonal", "backtrackPx": 8, "label": "Reverse start" }
+  ]
+}

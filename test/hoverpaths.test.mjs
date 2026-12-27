@@ -9,6 +9,7 @@ import { promisify } from 'node:util'
 import { chromium } from 'playwright'
 import { probe } from '../src/index.mjs'
 import { localURL, routeConfig, menuConfig, plan } from '../src/routes.mjs'
+import { verdict } from '../src/verdict.mjs'
 
 let browser
 before(async () => { browser = await chromium.launch() })
@@ -51,10 +52,58 @@ test('rejects external URLs, credentials, typos and degenerate inputs', () => {
   assert.throws(() => routeConfig({ kind: 'pause', pause: 15 }), /Unknown/)
   assert.throws(() => routeConfig({ kind: 'switch', to: null }), /fractions/)
   assert.throws(() => menuConfig({ ...menu, state: { ...menu.state, open: 'no' } }))
+  assert.throws(() => menuConfig({ ...menu, state: { ...menu.state, mode: 'presence' } }), /Unknown/)
+  assert.throws(() => menuConfig({ ...menu, state: { attribute: 'x', mode: 'absent' } }), /Unknown/)
+  assert.throws(() => routeConfig({ kind: 'switch', backtrackPx: 8 }), /Unknown/)
+  assert.throws(() => routeConfig({ kind: 'diagonal', backtrackPx: 0 }), /backtrackPx/)
   assert.throws(() => plan({
     trigger: { x: 0, y: 0, width: 100, height: 20 }, sibling: { x: 0, y: 50, width: 100, height: 20 },
     target: { x: 200, y: 0, width: 100, height: 20 }
   }, routeConfig('diagonal')), /misses the sibling/)
+})
+
+test('presence markers work with portalled content mounted only when open', async t => {
+  const marker = { ...menu, state: { attribute: 'data-popup-open', mode: 'presence' } }
+  const script = `
+    const dest = document.querySelector('#dest')
+    dest.remove()
+    a.onpointerenter = () => {
+      a.toggleAttribute('data-popup-open', true)
+      document.body.append(dest)
+    }
+    function openNext() {
+      a.removeAttribute('data-popup-open')
+      b.setAttribute('data-popup-open', 'yes')
+      dest.remove()
+    }
+  `
+  const run = async (action, route, cfg = marker) => probe(await fixture(t, script + action), cfg, route)
+  const back = await run('', { kind: 'diagonal', backtrackPx: 8 })
+  assert.equal(back.code, 'reached')
+  assert.equal(back.moves[1].x, back.moves[0].x - 8)
+  assert.equal(back.moves.length, 17)
+  assert.equal((await run('', { kind: 'diagonal', backtrackPx: 120 })).status, 'invalid')
+  assert.equal((await run('b.onpointerenter = openNext', 'diagonal')).code, 'diverted')
+  assert.equal((await run('b.onpointerenter = openNext', 'switch')).code, 'switched')
+  // Remove after capture so the trusted move itself can still be observed.
+  const lost = await run('b.onpointermove = () => b.remove()', 'diagonal')
+  assert.equal(lost.code, 'dropped')
+  assert.equal(lost.at.stateOK, false)
+  const typo = await run('', 'elbow', { ...marker, state: { ...marker.state, attribute: 'data-typo' } })
+  assert.equal(typo.status, 'invalid')
+  assert.match(typo.detail, /presence attribute/)
+})
+
+test('event gap diagnostics exclude the scheduled pause and never fail a route', () => {
+  const planned = [{ x: 1, y: 1 }, { x: 2, y: 2, hold: 120 }, { x: 3, y: 3 }, { x: 4, y: 4 }]
+  const moves = [{ t: 0 }, ...planned.map((point, i) => ({
+    ...point, inputMs: [5, 28, 168, 270][i], t: 310, sampleIndex: 0
+  }))]
+  const samples = [{ hit: 'target', t: 311, active: true, available: true, stateOK: true }]
+  const result = verdict({ moves, planned, samples, route: { kind: 'pause' } })
+  assert.equal(result.code, 'reached')
+  assert.equal(result.maxMoveGapMs, 102)
+  assert.equal(result.pauseGapMs, 140)
 })
 
 test('false preconditions are invalid, never a green transit', async t => {
@@ -193,12 +242,21 @@ test('CLI on an independent horizontal menu: report, offline replay and exit cod
   assert.equal(await page.evaluate(() => window.injected), undefined)
   assert.equal(await page.locator('#headline').innerText(), 'Sibling took over')
   assert.equal(await page.locator('#plot image').count(), 0)
+  assert.equal(await page.locator('#share, #practice, a[href^="http"]').count(), 0)
+  const reportURL = page.url()
+  await page.locator('#test').click()
+  const code = await page.locator('#code').textContent()
+  assert.match(code, /case-02\.json/)
+  assert.doesNotMatch(code, /127\.0|#trains|window\.injected/)
+  assert.equal(await page.locator('#caseLink').getAttribute('download'), 'case-02.json')
+  await page.keyboard.press('Escape')
   const download = page.waitForEvent('download')
   await page.locator('#save').click()
   const saved = join(temp, 'saved.json')
   await (await download).saveAs(saved)
   assert.deepEqual(JSON.parse(await readFile(saved)), cases[1].config)
   await page.locator('#matrix button').last().click()
+  assert.equal(page.url(), reportURL)
   assert.equal(await page.locator('#headline').innerText(), 'Switched in time')
   assert.deepEqual(errors, [])
   const single = await run(saved, 1)
@@ -211,4 +269,5 @@ test('CLI on an independent horizontal menu: report, offline replay and exit cod
   assert.equal((await run(input, 2)).cases[0].trace.status, 'invalid')
   await page.reload()
   assert.equal(await page.locator('#plot').isVisible(), false)
+  assert.equal(await page.locator('#test').isVisible(), false)
 })

@@ -1,9 +1,39 @@
 import { setTimeout as sleep } from 'node:timers/promises'
-import { anchor, contains, localURL, menuConfig, plan, routeConfig } from './routes.mjs'
+import { anchor, contains, localURL, menuConfig, plan, routeConfig, suiteConfig } from './routes.mjs'
 import { observe } from './observe.mjs'
 import { verdict } from './verdict.mjs'
 
 export { defaults } from './routes.mjs'
+
+/** Replay a saved case in a fresh context with service workers disabled. */
+export async function replayCase(page, input, options) {
+  const config = suiteConfig(input)
+  if (config.routes.length !== 1) throw Error('Replay requires exactly one saved route')
+  if (config.demo) {
+    await page.goto(new URL('../demo/index.html?mode=' + config.demo, import.meta.url).href)
+  } else {
+    const context = page.context()
+    await context.route('**/*', route => {
+      try {
+        localURL(route.request().url())
+        return route.continue()
+      } catch {
+        return route.abort()
+      }
+    })
+    await context.routeWebSocket('**/*', socket => {
+      try {
+        localURL(socket.url().replace(/^ws/, 'http'))
+        socket.connectToServer()
+      } catch {
+        socket.close()
+      }
+    })
+    await page.goto(config.url, { waitUntil: 'domcontentloaded', timeout: 10000 })
+    localURL(page.url())
+  }
+  return probe(page, config.menu, config.routes[0], options)
+}
 
 function frame({ boxes, viewport }) {
   const rects = Object.values(boxes)
@@ -50,6 +80,7 @@ export async function probe(page, menuInput, routeInput = 'diagonal', { screensh
     const { boxes, viewport } = trace
     const transit = route.kind !== 'switch'
     trace.planned = plan(boxes, route)
+    if (route.backtrackPx) requireInside(boxes.trigger, trace.planned[0], viewport)
     const end = trace.planned.at(-1)
     requireInside(boxes.trigger, start, viewport)
     requireInside(transit ? boxes.target : boxes.sibling, end, viewport)

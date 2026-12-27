@@ -46,9 +46,13 @@ export function menuConfig(input) {
     for (const k of ['trigger', 'sibling']) string(menu.panels[k], 'panels.' + k)
   } else {
     if (!('state' in menu)) menu.state = { attribute: 'aria-expanded', open: 'true', closed: 'false' }
-    object(menu.state, ['attribute', 'open', 'closed'], 'state')
-    for (const k of ['attribute', 'open', 'closed']) string(menu.state[k], 'state.' + k)
-    check(menu.state.open !== menu.state.closed, 'Open and closed state values must differ')
+    const presence = menu.state?.mode === 'presence'
+    object(menu.state, presence ? ['attribute', 'mode'] : ['attribute', 'open', 'closed'], 'state')
+    string(menu.state.attribute, 'state.attribute')
+    if (!presence) {
+      for (const k of ['open', 'closed']) string(menu.state[k], 'state.' + k)
+      check(menu.state.open !== menu.state.closed, 'Open and closed state values must differ')
+    }
   }
   return menu
 }
@@ -57,7 +61,8 @@ export function routeConfig(input) {
   const options = typeof input === 'string' ? { kind: input } : input
   check(defaults.includes(options?.kind), 'Route kind must be one of ' + defaults.join(', '))
   const preset = presets[options.kind]
-  object(options, ['kind', 'label', 'from', 'to', ...Object.keys(preset)], 'route')
+  const direct = options.kind === 'diagonal' || options.kind === 'pause'
+  object(options, ['kind', 'label', 'from', 'to', ...Object.keys(preset), ...(direct ? ['backtrackPx'] : [])], 'route')
   if ('label' in options) string(options.label, 'route.label')
   const cfg = { from: [0.35, 0.5], ...preset, ...options }
   if (!('to' in cfg)) cfg.to = cfg.kind === 'switch' ? cfg.from : [0.22, 0.5]
@@ -67,7 +72,8 @@ export function routeConfig(input) {
       point.every(v => Number.isFinite(v) && v > 0 && v < 1), key + ' must contain two fractions between 0 and 1')
   }
   integer(cfg.durationMs, 10, 10000, 'durationMs')
-  integer(cfg.steps, 2, 240, 'steps')
+  integer(cfg.steps, 'backtrackPx' in cfg ? 3 : 2, 240, 'steps')
+  if ('backtrackPx' in cfg) integer(cfg.backtrackPx, 1, 4096, 'backtrackPx')
   if (cfg.kind === 'pause') integer(cfg.pauseMs, 1, 5000, 'pauseMs')
   if (cfg.kind === 'switch') integer(cfg.budgetMs, 1, 5000, 'budgetMs')
   return cfg
@@ -107,18 +113,25 @@ export function plan(boxes, route) {
   check(!contains(boxes.sibling, from), 'Start lies inside the sibling. Choose distinct trigger and sibling bounds.')
   check(kind === 'switch' || !contains(boxes.sibling, to), 'Destination lies inside the sibling. Check the target selector.')
   const nodes = [from]
+  const main = anchor(boxes.trigger, [0.5, 0.5])
+  const next = anchor(boxes.sibling, [0.5, 0.5])
+  const axis = Math.abs(main.y - next.y) > Math.abs(main.x - next.x) ? 'x' : 'y'
   if (kind === 'elbow') {
-    const a = anchor(boxes.trigger, [0.5, 0.5])
-    const b = anchor(boxes.sibling, [0.5, 0.5])
-    nodes.push(Math.abs(a.y - b.y) > Math.abs(a.x - b.x)
-      ? { x: to.x, y: from.y } : { x: from.x, y: to.y })
+    nodes.push({ ...from, [axis]: to[axis] })
+  } else if (route.backtrackPx) {
+    const direction = Math.sign(to[axis] - from[axis])
+    const back = { ...from, [axis]: from[axis] - direction * route.backtrackPx }
+    check(direction && contains(boxes.trigger, back) && !contains(boxes.sibling, back),
+      'Backtrack must move away from the target inside the original trigger. Check backtrackPx and from.')
+    nodes.push(back)
   }
   nodes.push(to)
   const moves = []
+  const firstLeg = route.backtrackPx ? 1 : Math.floor(steps / 2)
   for (let leg = 1; leg < nodes.length; leg++) {
     const a = nodes[leg - 1]
     const b = nodes[leg]
-    const n = nodes.length === 2 ? steps : leg === 1 ? Math.floor(steps / 2) : Math.ceil(steps / 2)
+    const n = nodes.length === 2 ? steps : leg === 1 ? firstLeg : steps - firstLeg
     for (let i = 1; i <= n; i++) {
       moves.push({ x: Math.round(a.x + (b.x - a.x) * i / n),
         y: Math.round(a.y + (b.y - a.y) * i / n), ms: durationMs * (moves.length + 1) / steps })

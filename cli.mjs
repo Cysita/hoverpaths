@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-import { readFile, writeFile, mkdir } from 'node:fs/promises'
+import { copyFile, readFile, writeFile, mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { chromium } from 'playwright'
-import { defaults, probe } from './src/index.mjs'
-import { localURL, suiteConfig } from './src/routes.mjs'
+import { defaults, replayCase } from './src/index.mjs'
+import { suiteConfig } from './src/routes.mjs'
 
 const demo = [
   { demo: 'instant', name: 'Instant' },
@@ -26,7 +26,7 @@ const usage = `Hoverpaths · submenu regression checks
   node cli.mjs --demo [--out directory]
   node cli.mjs menu.json [--snapshots] [--out directory]
 
-  --demo        Compare three built-in menus with expected failures
+  --demo        Compare three built-in menus and include playground.html
   --snapshots   Include a cropped image of the initial menu in the HTML
   --out         Write index.html, results.json and case-NN.json here
                 (default: hoverpaths-report, matching files replaced)
@@ -38,30 +38,7 @@ async function runCase(browser, config, options) {
     viewport: config.viewport, serviceWorkers: 'block', acceptDownloads: false
   })
   try {
-    const page = await context.newPage()
-    if (config.demo) {
-      await page.goto(new URL('./demo/index.html?mode=' + config.demo, import.meta.url).href)
-    } else {
-      await context.route('**/*', route => {
-        try {
-          localURL(route.request().url())
-          return route.continue()
-        } catch {
-          return route.abort()
-        }
-      })
-      await context.routeWebSocket('**/*', socket => {
-        try {
-          localURL(socket.url().replace(/^ws/, 'http'))
-          socket.connectToServer()
-        } catch {
-          socket.close()
-        }
-      })
-      await page.goto(config.url, { waitUntil: 'domcontentloaded', timeout: 10000 })
-      localURL(page.url())
-    }
-    return await probe(page, config.menu, config.routes[0], {
+    return await replayCase(await context.newPage(), config, {
       screenshot: Boolean(config.demo || options.snapshots)
     })
   } catch (error) {
@@ -99,7 +76,14 @@ async function main() {
     [suiteConfig(JSON.parse((await readFile(positionals[0], 'utf8')).replace(/^\uFEFF/, '')))]
 
   const browser = await chromium.launch({ headless: !values.headed })
+  // Only --demo uses the built-in suites. A replay, even of a demo JSON, is private.
   const data = { browser: 'Chromium ' + browser.version(), cases: [] }
+  if (values.demo) {
+    const { version } = JSON.parse(await readFile(new URL('./package.json', import.meta.url), 'utf8'))
+    data.showcase = {
+      home: 'https://cysita.github.io/hoverpaths/', repo: 'https://github.com/Cysita/hoverpaths', version
+    }
+  }
   try {
     for (const [group, suite] of suites.entries()) {
       for (const route of suite.routes) {
@@ -117,6 +101,9 @@ async function main() {
     await browser.close()
   }
   await report(data, values.out)
+  if (values.demo) {
+    await copyFile(new URL('./demo/index.html', import.meta.url), join(values.out, 'playground.html'))
+  }
   const errors = data.cases.some(c => c.trace.status === 'invalid')
   const regression = data.cases.some(({ trace }, i) =>
     values.demo ? trace.code !== expected[i] : trace.status !== 'pass')

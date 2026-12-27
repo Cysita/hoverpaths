@@ -14,6 +14,14 @@ export function verdict({ moves, samples, invalid, boxes, planned, route }) {
     return result('invalid', 'input', 'Missing the sample corresponding to the final move.')
   }
   const metrics = { travelMs: arrival.t, totalMs: last.t }
+  // Move zero marks arming, not an input. Don't mix a requested hold into
+  // the largest ordinary event interval or use cadence as a pass/fail gate.
+  for (let i = 2; i < moves.length; i++) {
+    const gap = Math.round((moves[i].inputMs - moves[i - 1].inputMs) * 10) / 10
+    if (!Number.isFinite(gap) || gap < 0) continue
+    if (planned[i - 2].hold) metrics.pauseGapMs = gap
+    else metrics.maxMoveGapMs = Math.max(metrics.maxMoveGapMs ?? 0, gap)
+  }
   const finish = (status, code, detail, at) => result(status, code, detail, at, metrics)
   if (route.kind !== 'switch') {
     for (const [i, sample] of samples.entries()) {

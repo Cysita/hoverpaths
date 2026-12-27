@@ -1,5 +1,5 @@
 const $ = id => document.getElementById(id)
-const { browser, cases } = JSON.parse($('data').textContent)
+const { browser, cases, showcase } = JSON.parse($('data').textContent)
 const labels = { elbow: 'Elbow', diagonal: 'Diagonal', pause: 'Pause on sibling', switch: 'Quick switch' }
 const tracks = ['active', 'switched', 'available', 'onTarget']
 const flag = (sample, key) => key === 'onTarget' ? sample.hit === 'target' : sample[key]
@@ -32,11 +32,115 @@ function vector(tag, attrs, parent = $('plot')) {
   return node
 }
 
-function download(id, file, content) {
+function download(id, file, content, type = 'application/json') {
   const link = $(id)
   if (link.href) URL.revokeObjectURL(link.href)
   link.download = file
-  link.href = URL.createObjectURL(new Blob([JSON.stringify(content, null, 2) + '\n'], { type: 'application/json' }))
+  const text = type === 'application/json' ? JSON.stringify(content, null, 2) + '\n' : content
+  link.href = URL.createObjectURL(new Blob([text], { type }))
+}
+
+// Private reports never read or change the URL. Only the fixed --demo suite
+// supplies IDs. The share target is independent of the current host and query.
+const ids = showcase ? cases.map(({ config }) => config.demo + '-' + config.routes[0].kind) : []
+
+function publicControls() {
+  const nav = add(document.querySelector('header'), 'nav', undefined, 'links')
+  const practice = add(nav, 'a', 'Try by hand', 'link')
+  practice.id = 'practice'
+  add(nav, 'a', 'Test your menu', 'link').href = showcase.repo + '#check-your-own-menu'
+  add(nav, 'a', 'GitHub', 'link').href = showcase.repo
+  const intro = $('intro')
+  intro.hidden = false
+  add(intro, 'p', '12 recorded runs. Select a path to replay it. Three failures are intentional.')
+  intro.append($('summary'))
+  const paths = add(intro, 'button', 'Show paths', 'link')
+  paths.id = 'paths'
+  paths.setAttribute('aria-controls', 'runs')
+  paths.setAttribute('aria-expanded', 'false')
+  paths.onclick = () => {
+    const open = paths.getAttribute('aria-expanded') !== 'true'
+    paths.setAttribute('aria-expanded', String(open))
+    paths.textContent = open ? 'Hide paths' : 'Show paths'
+  }
+  const links = $('save').parentNode
+  const share = add(links, 'button', 'Copy demo link', 'link')
+  links.prepend(share)
+  share.id = 'share'
+  const input = add(links, 'input')
+  input.hidden = true
+  input.id = 'shareFallback'
+  input.readOnly = true
+  input.setAttribute('aria-label', 'Public demo link')
+  share.onclick = async () => {
+    const url = input.value
+    try {
+      await navigator.clipboard.writeText(url)
+      if (url === input.value) share.textContent = 'Link copied'
+    } catch {
+      if (url !== input.value) return
+      input.hidden = false
+      input.select()
+    }
+  }
+}
+
+function prepareTest({ config, file, trace }) {
+  const button = $('test')
+  button.hidden = trace.status === 'invalid'
+  if (button.hidden) return
+  // Private code references the local file. No selectors, URLs or custom
+  // labels go into the clipboard or the generated test title.
+  const source = showcase
+    ? 'const saved = ' + JSON.stringify(config, null, 2)
+    : "const saved = JSON.parse(readFileSync(new URL('./" + file + "', import.meta.url), 'utf8'))"
+  const code = (showcase ? '' : "import { readFileSync } from 'node:fs'\n") +
+    `import { test, expect } from 'playwright/test'
+import { replayCase } from './src/index.mjs'
+
+${source}
+
+test.use({ viewport: saved.viewport, serviceWorkers: 'block', acceptDownloads: false })
+
+test('submenu ' + saved.routes[0].kind, async ({ page }) => {
+  const result = await replayCase(page, saved)
+  expect(result.status, result.code + ' — ' + result.detail).toBe('pass')
+})
+`
+  $('code').textContent = code
+  if (showcase) {
+    $('caseLink').textContent = 'Get source ZIP'
+    $('caseLink').href = showcase.repo + '/archive/refs/tags/v' + showcase.version + '.zip'
+  } else {
+    $('caseLink').download = file
+    $('caseLink').href = $('save').href
+  }
+  $('setup').textContent = 'Save hoverpaths.spec.mjs next to package.json in the Hoverpaths checkout. ' +
+    (showcase ? 'The built-in case is included.' : 'Save ' + file + ' beside it. Keep this JSON private.') +
+    (config.url ? ' Keep your local app running.' : '') +
+    ' First run npm ci and npx playwright install chromium.'
+  $('assertion').textContent = trace.status === 'fail'
+    ? 'This assertion expects a pass. Reproducing the recorded failure turns the test red.'
+    : 'This assertion expects the same path to pass. Timing can vary between runs.'
+  download('spec', 'hoverpaths.spec.mjs', code, 'text/javascript')
+}
+
+$('test').onclick = () => {
+  $('copyStatus').textContent = ''
+  $('testDialog').showModal()
+}
+$('close').onclick = () => $('testDialog').close()
+$('copy').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText($('code').textContent)
+    $('copyStatus').textContent = 'Test copied'
+  } catch {
+    const range = document.createRange()
+    range.selectNodeContents($('code'))
+    getSelection().removeAllRanges()
+    getSelection().addRange(range)
+    $('copyStatus').textContent = 'Code selected. Copy it or download the file.'
+  }
 }
 
 function matrix() {
@@ -64,7 +168,15 @@ function matrix() {
     add(button, 'span', outcome)
     add(button, 'small', timing == null ? '—' : ms(timing))
     button.title = trace.detail
-    button.onclick = () => select(index)
+    button.onclick = () => {
+      if (!showcase) return select(index)
+      const paths = $('paths')
+      if (paths.offsetWidth && paths.getAttribute('aria-expanded') === 'true') {
+        paths.click()
+        paths.focus()
+      }
+      location.hash = ids[index]
+    }
     buttons.push(button)
   }
 }
@@ -185,6 +297,14 @@ function playback(playing) {
 
 function select(index) {
   const { trace, config, file } = cases[index]
+  if ($('testDialog').open) $('testDialog').close()
+  if (showcase) {
+    const hash = '#' + ids[index]
+    $('practice').href = './playground.html' + hash
+    $('share').textContent = 'Copy demo link'
+    $('shareFallback').hidden = true
+    $('shareFallback').value = showcase.home + hash
+  }
   const route = config.routes[0]
   selected = trace
   playback(false)
@@ -193,18 +313,27 @@ function select(index) {
   add($('caseName'), 'span', '/', 'slash')
   add($('caseName'), 'span', route.label || labels[route.kind])
   $('badge').className = 'badge ' + trace.status
-  $('badge').textContent = trace.status + (trace.at ? ' · ' + ms(trace.at.t) : '')
+  const timing = trace.latencyMs != null
+    ? 'switch lag ' + trace.latencyMs + ' ms'
+    : trace.at && (route.kind === 'switch' ? 'at ' : '') + ms(trace.at.t)
+  $('badge').textContent = trace.status + (timing ? ' · ' + timing : '')
   $('headline').textContent = titles[trace.code]?.[1] || 'Check the setup'
   $('reason').textContent = trace.detail
   $('file').textContent = 'Reproduce with ' + file
   $('config').textContent = 'npm run check -- ' + file + ' --out hoverpaths-replay\n\n' + JSON.stringify(config, null, 2)
   $('notes').textContent = [route.steps + ' steps', route.durationMs + ' ms requested travel',
+    Number((route.durationMs / route.steps).toFixed(1)) + ' ms planned per step',
+    route.backtrackPx && route.backtrackPx + ' px reverse start',
+    trace.maxMoveGapMs != null && ms(trace.maxMoveGapMs) + ' longest input gap' + (route.pauseMs ? ' outside pause' : ''),
     trace.entryMs != null && 'sibling input at ' + ms(trace.entryMs),
-    route.pauseMs && route.pauseMs + ' ms pause', route.budgetMs && route.budgetMs + ' ms switch budget',
+    route.pauseMs && route.pauseMs + ' ms requested pause',
+    trace.pauseGapMs != null && ms(trace.pauseGapMs) + ' measured gap across pause (includes next step)',
+    route.budgetMs && route.budgetMs + ' ms switch budget',
     trace.totalMs && ms(trace.totalMs) + ' observed including final hold'].filter(Boolean).join('  ·  ')
   const { image, ...noImage } = trace
   download('raw', file.replace('case-', 'trace-'), { browser, config, trace: noImage })
   download('save', file, config)
+  prepareTest(cases[index])
   const ok = trace.status !== 'invalid'
   for (const name of ['plot', 'legend', 'live', 'scrub', 'metrics']) $(name).toggleAttribute('hidden', !ok)
   $('empty').hidden = ok
@@ -234,4 +363,13 @@ $('play').onclick = () => {
 }
 
 matrix()
-select(Math.max(0, cases.findIndex(item => item.trace.status !== 'pass')))
+const first = Math.max(0, cases.findIndex(item => item.trace.status !== 'pass'))
+if (showcase) {
+  publicControls()
+  const openPath = () => {
+    const index = ids.indexOf(location.hash.slice(1))
+    select(index >= 0 ? index : first)
+  }
+  window.addEventListener('hashchange', openPath)
+  openPath()
+} else select(first)

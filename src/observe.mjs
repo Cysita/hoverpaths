@@ -42,7 +42,13 @@ export function observe(menu) {
       if (main && main === next) throw Error('Use two distinct panels')
       active = visible(main)
       switched = visible(next)
-      stateOK = !!(main && next)
+      stateOK = !!(trigger && sibling && main && next)
+    } else if (menu.state.mode === 'presence') {
+      // A missing marker means closed only on a trigger we can still observe.
+      const marked = node => !!node?.hasAttribute(menu.state.attribute)
+      active = marked(trigger)
+      switched = marked(sibling)
+      stateOK = !!(trigger && sibling)
     } else {
       const { attribute, open, closed } = menu.state
       const value = node => node?.getAttribute(attribute)
@@ -114,7 +120,9 @@ export function observe(menu) {
       if (hidden) problem = hidden + ' missing or hidden'
       else if (opened && !state.stateOK) problem = menu.panels
         ? 'Both panel selectors must match mounted elements' : 'State attribute missing or outside configured values'
-      else if (opened && (!state.active || state.switched)) problem = 'Expected only the trigger menu to be open'
+      else if (opened && (!state.active || state.switched)) problem = menu.state?.mode === 'presence'
+        ? 'Expected the presence attribute on the trigger only. Check state.attribute and opening behavior.'
+        : 'Expected only the trigger menu to be open'
       else if (opened && state.hit !== 'trigger') problem = 'Trigger did not receive the pointer'
       if (!problem) {
         if (opened && menu.panels && !find(menu.panels.trigger, 'panels.trigger').contains(elements.target)) {

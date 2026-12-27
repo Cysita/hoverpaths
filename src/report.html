@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>Hoverpaths · Run report</title>
+<meta name="referrer" content="no-referrer">
+<title>Hoverpaths · Submenu mouse path report</title>
 <style>
   :root {
     --ink:#192338; --muted:#58667c; --rule:#dde2ed; --purple:#5541d9;
@@ -28,6 +29,11 @@
   #info,.faint,footer{font-size:13px;color:var(--muted)}
   #info{padding-left:14px;margin-left:5px;border-left:1px solid #cbd0df;font-weight:450;letter-spacing:0}
   .summary{gap:18px;font-size:14px;font-weight:620}
+  #intro{display:flex;justify-content:space-between;align-items:center;gap:8px 14px;flex-wrap:wrap;
+    margin:0 0 14px;color:var(--muted);font-size:14px}
+  #paths{display:none}
+  nav.links{font-size:14px;gap:21px}
+  nav a:last-child{color:var(--ink)}
   .pass{color:var(--good);--tint:#e6f6ef}
   .fail{color:var(--bad);--tint:#ffeaeb}
   .invalid{color:var(--warm);--tint:#fff2ce}
@@ -52,7 +58,7 @@
   .toolbar{border-bottom:1px solid var(--rule);gap:12px;padding:15px 22px;flex-wrap:wrap}
   h2{font-size:20px;line-height:1.3;letter-spacing:-.55px;overflow-wrap:anywhere}
   .slash{color:#9aa3b5;font-weight:400;padding:0 8px}
-  .links{gap:16px;font-size:13px;font-weight:620}
+  .links{gap:14px;font-size:13px;font-weight:620;flex-wrap:wrap}
   .link:hover{text-decoration:underline}
   .download{background:#332a78;color:white;display:inline-flex;gap:7px;align-items:center;border-radius:8px;padding:8px 12px}
   .download:hover{background:#4c3dc0}
@@ -94,6 +100,15 @@
   details{margin:14px 0 0}
   summary{cursor:pointer;font-size:14px;font-weight:600;overflow-wrap:anywhere}
   pre{padding:16px;background:#20253b;color:#e5edff;font:13px/1.45 var(--mono);overflow:auto;border-radius:10px}
+  dialog{width:min(720px,94%);color:inherit;max-height:92vh;overflow:auto;padding:clamp(16px,3vw,26px);
+    border:1px solid var(--rule);border-radius:16px;box-shadow:0 18px 64px #18294835}
+  dialog::backdrop{background:#111b36a6}
+  dialog p{margin:12px 0;color:#49566e;font-size:14px;line-height:1.55;overflow-wrap:anywhere}
+  dialog code{font:13px var(--mono);color:var(--purple)}
+  dialog pre{max-height:39vh;white-space:pre-wrap;overflow-wrap:anywhere;margin:12px 0}
+  dialog .flex{gap:12px;flex-wrap:wrap}
+  #copyStatus{font-size:13px;color:var(--muted)}
+  #shareFallback{width:100%;padding:8px;font:13px var(--mono);color:var(--ink)}
   footer{margin:14px 0 26px}
   @media(max-width:950px){
     .detail{grid-template-columns:minmax(0,1.25fr) minmax(310px,1fr)}
@@ -113,7 +128,12 @@
     .brand{flex-wrap:wrap}#info{font-size:11px;margin:0;padding-left:10px}.summary{gap:14px;font-size:13px}
     header{padding:16px 0 12px;gap:9px}.toolbar,.scrub,.subline{padding:12px 14px}
     .inspector{margin-top:12px}.stage{padding:10px 4px}.legend{gap:9px;font-size:11px}
-    .scrub{gap:10px}.links{gap:10px}.download{padding:7px 9px}h2{font-size:18px}
+    .scrub{gap:10px}.links{gap:10px 14px}.download{padding:7px 9px}h2{font-size:18px}
+    #intro{font-size:13px;margin:0 0 10px;line-height:1.35}nav.links{gap:15px;font-size:13px}
+    #paths{display:block;font-size:13px;font-weight:650;padding:5px 0}
+    #intro:has(#paths[aria-expanded=false])+.tablewrap{display:none}
+    .toolbar .links{width:100%;justify-content:space-between;font-size:12px;gap:12px 10px}
+    .toolbar .download{flex:1;justify-content:center;white-space:nowrap}
   }
   @media(max-width:365px){td button{grid-template-columns:1fr}td small{font-size:10px}}
 </style>
@@ -124,7 +144,8 @@
     <h1 class="brand"><svg width="31" height="31" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 5v22M5 5l22 22M27 5v22" stroke="currentColor" stroke-width="3.8"/><path d="M8 5h16v16" stroke="currentColor" stroke-width="1.8" stroke-dasharray="3 3"/><g fill="currentColor"><circle cx="5" cy="5" r="4"/><circle cx="27" cy="27" r="4"/></g></svg>Hoverpaths <span id="info"></span></h1>
     <div class="summary" id="summary"></div>
   </header>
-  <section class="tablewrap">
+  <div id="intro" hidden></div>
+  <section class="tablewrap" id="runs">
     <table aria-label="Select a run to inspect"><thead id="kinds"></thead><tbody id="matrix"></tbody></table>
   </section>
   <section class="inspector" aria-label="Path inspector">
@@ -132,7 +153,8 @@
       <h2 id="caseName" aria-live="polite"></h2>
       <div class="links">
         <a id="raw" class="link">Trace JSON</a>
-        <a id="save" class="download"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 1v9m-4-4 4 4 4-4M2 10v4h12v-4" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>Save test case</a>
+        <a id="save" class="link">Save test case</a>
+        <button class="download" type="button" id="test"><svg width="17" height="17" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M6 5l-5 5 5 5m8-10 5 5-5 5M12 3L8 17" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>Playwright test</button>
       </div>
     </div>
     <div class="detail">
@@ -169,6 +191,19 @@
     <div class="subline" id="notes"></div>
   </section>
   <details><summary id="file"></summary><pre id="config"></pre></details>
+  <dialog id="testDialog" aria-labelledby="testTitle">
+    <div class="flex spread"><h2 id="testTitle">Run this Playwright test</h2><button class="link" id="close">Close</button></div>
+    <p id="setup"></p>
+    <div class="links">
+      <button id="copy" class="download">Copy test</button>
+      <a id="spec" class="link" download="hoverpaths.spec.mjs">Download .spec.mjs</a>
+      <a id="caseLink" class="link">Save case JSON</a>
+      <span id="copyStatus" role="status"></span>
+    </div>
+    <pre id="code" tabindex="0"></pre>
+    <p>From the checkout root, run <code>npx playwright test hoverpaths.spec.mjs</code>.</p>
+    <p id="assertion"></p>
+  </dialog>
   <footer>Cell times show the verdict time or switch lag from input, including browser scheduling. Playback uses samples at ¼ speed. Changes between samples can be missed.</footer>
 </main>
 <script id="data" type="application/json"><!--DATA--></script>
