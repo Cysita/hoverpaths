@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hoverpaths · Palette playground</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;background:#f6f7fa;color:#1b2536;font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif}
+  main{width:min(980px,94%);margin:auto}
+  header,.brand,.status,.legend,label,.option,.row,.controls{display:flex;align-items:center}
+  header{padding:26px 0;justify-content:space-between;border-bottom:1px solid #dce0ea}
+  .brand{gap:10px;font-size:21px;font-weight:720;letter-spacing:-.8px}
+  .brand svg{color:#5541d9}
+  .caption,.hex,code{font:13px/1.4 ui-monospace,Consolas,monospace;color:#637085}
+  h1{font-size:clamp(34px,5vw,52px);letter-spacing:-.055em;line-height:1.05;margin:36px 0 12px}
+  p{margin:0;color:#536075}
+  .controls{margin:24px 0 18px;gap:18px;flex-wrap:wrap}
+  .modes{display:flex;padding:4px;background:#e7e9f2;border-radius:11px;gap:4px}
+  label{cursor:pointer;position:relative}
+  label input{position:absolute;opacity:0}
+  label span{display:block;padding:7px 17px;border-radius:8px;color:#526076;font-size:14px;font-weight:650}
+  :checked+span{background:#302875;color:white;box-shadow:0 1px 3px #14214436}
+  :focus-visible+span,button:focus-visible{outline:3px solid #8c7bee;outline-offset:1px}
+  #note{font-size:14px}
+  .bench{background-color:#eef0f7;background-image:radial-gradient(#c6cbdf .8px,transparent .9px);background-size:16px 16px;border:1px solid #dce0ed;border-radius:16px;padding:48px 20px}
+  #shelf{display:grid;grid-template-columns:42fr 58fr;gap:10px;max-width:552px;margin:auto}
+  .paper{background:white;border:1px solid #d8ddea;border-radius:12px;padding:7px;box-shadow:0 5px 14px #2339680f,0 1px 3px #23396808}
+  button{background:transparent;border:0;padding:0;cursor:pointer;font:inherit;color:inherit;text-align:left}
+  .row,.option{padding:0 13px;gap:12px;height:52px;border-radius:7px;width:100%;font-size:16px;font-weight:560}
+  .row:after{content:"";width:7px;height:7px;border-top:2px solid currentColor;border-right:2px solid currentColor;transform:rotate(45deg);margin-left:auto;opacity:.6}
+  .row[aria-expanded=true]{background:#edeaff;color:#4930b8}
+  .row:hover:not([aria-expanded=true]),.option:hover{background:#f2f4fa}
+  .token{display:flex;width:32px;border-radius:50%;overflow:hidden;aspect-ratio:1;transform:rotate(35deg);flex:none}
+  .token i{flex:1}
+  .swatch{height:30px;width:46px;border-radius:6px;box-shadow:inset 0 0 0 1px #0001;flex:none}
+  .hex{margin-left:auto;font-size:12px}
+  .status{margin:15px 0 30px;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:14px}
+  output{color:#4431bd;font-weight:600}
+  footer{padding:22px 0;border-top:1px solid #dce0ea;font-size:14px;color:#536075}
+  @media(max-width:620px){
+    .bench{padding:28px 5px}.paper{padding:4px}.row,.option{padding:0 6px;gap:6px;font-size:14px}.swatch,.token{width:23px;height:23px}
+    .hex{display:none}#shelf{gap:4px}.caption{font-size:11px}.controls{gap:10px}
+    label span{padding:7px 10px}.row:after{width:5px;height:5px}
+  }
+</style>
+<main>
+  <header>
+    <div class="brand"><svg width="31" height="31" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 5v22M5 5l22 22M27 5v22" stroke="currentColor" stroke-width="3.8"/><path d="M8 5h16v16" stroke="currentColor" stroke-width="1.8" stroke-dasharray="3 3"/><g fill="currentColor"><circle cx="5" cy="5" r="4"/><circle cx="27" cy="27" r="4"/></g></svg>Hoverpaths</div>
+    <span class="caption">Palette playground</span>
+  </header>
+  <h1>Can you reach Hibiscus?</h1>
+  <p>Hover Dawn, then head straight for its last color. Now try switching from Dawn to Reef.</p>
+  <div class="controls">
+    <div class="modes" role="radiogroup" aria-label="Switch behavior">
+      <label><input type="radio" name="mode" value="instant"><span>Instant</span></label>
+      <label><input type="radio" name="mode" value="delay"><span>Fixed delay</span></label>
+      <label><input type="radio" name="mode" value="aim"><span>Directional</span></label>
+    </div>
+    <p id="note"></p>
+  </div>
+  <div class="bench">
+    <div id="shelf">
+      <div id="rows" class="paper"></div>
+      <div id="palettes" class="paper"></div>
+    </div>
+  </div>
+  <div class="status"><output id="status" aria-live="polite"></output><span class="caption">Click a color to pin it here.</span></div>
+  <footer>Want to see where a path breaks? Run <code>npm run demo</code> in the repository and open <code>hoverpaths-report/index.html</code>.</footer>
+</main>
+<script>
+  const palettes = [
+    ['Dawn', ['Shell', 'Apricot', 'Papaya', 'Coral', 'Hibiscus'], ['ffeddd','ffc88a','ff9756','fc695e','d93568']],
+    ['Reef', ['Spray','Lagoon','Pool','Marine','Deep sea'], ['d3f6f3','77e3dc','20bec4','138ab1','145886']],
+    ['Forest', ['Fern','Clover','Moss','Pine','Juniper'], ['d9edb8','a1d07c','69ad68','35765e','1b5149']],
+    ['Clay', ['Parchment','Oat','Ochre','Sienna','Bark'], ['f3ebd9','dbbc8e','b3875f','8f543b','583834']],
+    ['Night', ['Mist','Lilac','Iris','Plum','Midnight'], ['e7e3ff','bbb0f6','8671da','5348a0','252350']]
+  ]
+  const descriptions = {
+    instant: 'Every new row takes over immediately.',
+    delay: 'Every new row waits 420 ms before opening.',
+    aim: 'Moving toward the colors buys 240 ms of grace.'
+  }
+  const shelf = document.querySelector('#shelf')
+  const statusLine = document.querySelector('#status')
+  const rows = []
+  const panels = []
+  let active, timer, last, pending, mode
+  function cancel() {
+    clearTimeout(timer)
+    pending = null
+  }
+  function show(index) {
+    cancel()
+    active = index
+    rows.forEach((row, i) => {
+      row.setAttribute('aria-expanded', String(i === index))
+      panels[i].hidden = i !== index
+    })
+    statusLine.textContent = palettes[active][0] + ' is open'
+  }
+  function defer(index, delay) {
+    cancel()
+    pending = index
+    timer = setTimeout(() => show(index), delay)
+  }
+  palettes.forEach(([name, colors, hex], index) => {
+    const row = document.createElement('button')
+    row.className = 'row'
+    row.id = name.toLowerCase()
+    row.innerHTML = '<span class="token" aria-hidden="true">' +
+      [hex[1],hex[2],hex[4]].map(c => '<i style="background:#'+c+'"></i>').join('') + '</span>' + name
+    row.addEventListener('click', () => show(index))
+    const panel = document.createElement('div')
+    panel.id = row.id + '-colors'
+    row.setAttribute('aria-controls', panel.id)
+    colors.forEach((color, i) => {
+      const option = document.createElement('button')
+      option.className = 'option'
+      option.id = color.toLowerCase().replace(' ', '-')
+      option.innerHTML = '<span class="swatch" style="background:#'+hex[i]+'"></span>' + color +
+        '<span class="hex">#'+hex[i].toUpperCase()+'</span>'
+      option.addEventListener('click', () => {
+        statusLine.textContent = name + ' / ' + color + ' · #' + hex[i].toUpperCase()
+      })
+      panel.append(option)
+    })
+    document.querySelector('#rows').append(row)
+    document.querySelector('#palettes').append(panel)
+    rows.push(row)
+    panels.push(panel)
+  })
+
+  // Intentionally simple policies, so each trade-off is easy to reproduce.
+  shelf.addEventListener('pointermove', event => {
+    if (event.pointerType !== 'mouse') return
+    const toward = last && event.clientX > last.x && event.timeStamp - last.time < 280
+    last = { x: event.clientX, time: event.timeStamp }
+    const next = rows.indexOf(event.target.closest('.row'))
+    if (next < 0 || next === active) return cancel()
+    if (mode === 'delay') {
+      if (pending !== next) defer(next, 420)
+    } else if (mode === 'aim' && toward) defer(next, 240)
+    else show(next)
+  })
+  shelf.addEventListener('pointerleave', () => { last = null; cancel() })
+  function reset(next) {
+    mode = next
+    last = null
+    document.querySelector('#note').textContent = descriptions[mode]
+    show(0)
+  }
+  const initial = new URL(location.href).searchParams.get('mode') || 'instant'
+  for (const input of document.querySelectorAll('input')) {
+    input.checked = input.value === initial
+    input.addEventListener('change', () => reset(input.value))
+  }
+  reset(Object.hasOwn(descriptions, initial) ? initial : 'instant')
+</script>
+</html>

@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Hoverpaths · Run report</title>
+<style>
+  :root {
+    --ink:#192338; --muted:#58667c; --rule:#dde2ed; --purple:#5541d9;
+    --good:#006b55; --bad:#ba293c; --warm:#855500;
+    --mono:ui-monospace,"SFMono-Regular",Consolas,monospace;
+    font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;
+    color:var(--ink); background:#f6f7fa; font-variant-numeric:tabular-nums;
+  }
+  *{box-sizing:border-box}
+  [hidden]{display:none!important}
+  body,h1,h2,h3,p,dl,dd{margin:0}
+  main{width:min(1136px,94%);margin:auto}
+  button,a{font:inherit;color:inherit;cursor:pointer;text-decoration:none}
+  button{padding:0;background:none;border:0}
+  :focus-visible{outline:3px solid var(--purple);outline-offset:2px}
+  .flex,header,.brand,.toolbar,.key,.badge,.summary,.links{display:flex;align-items:center}
+  .spread,header,.toolbar{justify-content:space-between}
+  header{padding:22px 0 18px;gap:16px;flex-wrap:wrap}
+  .brand{gap:10px;font-size:24px;font-weight:730;letter-spacing:-1px}
+  .brand svg,.link{color:var(--purple)}
+  #info,.faint,footer{font-size:13px;color:var(--muted)}
+  #info{padding-left:14px;margin-left:5px;border-left:1px solid #cbd0df;font-weight:450;letter-spacing:0}
+  .summary{gap:18px;font-size:14px;font-weight:620}
+  .pass{color:var(--good);--tint:#e6f6ef}
+  .fail{color:var(--bad);--tint:#ffeaeb}
+  .invalid{color:var(--warm);--tint:#fff2ce}
+  .key{gap:6px}
+  .key::before{content:"";width:8px;height:8px;background:currentColor;border-radius:50%}
+  .tablewrap,.inspector{background:white;border:1px solid var(--rule);border-radius:15px;box-shadow:0 2px 4px #26335704}
+  .tablewrap{padding:3px 14px 12px;overflow:auto}
+  table{border-spacing:6px 4px;width:100%;text-align:left}
+  th{text-align:left;min-width:144px;max-width:225px;overflow-wrap:anywhere;font-size:15px;font-weight:640}
+  thead th{color:#4f5d75;font-size:13px;font-weight:600;padding:6px 12px 3px}
+  .toolbar h2,td button::before{min-width:0;overflow-wrap:anywhere}
+  th:first-child{width:17%;padding-left:2px}
+  td{min-width:158px;padding:0}
+  td button{display:flex;align-items:center;gap:6px;justify-content:space-between;background:var(--tint);border:2px solid transparent;
+    width:100%;padding:9px 10px;border-radius:8px;font-size:14px;line-height:1.3;font-weight:640}
+  td button:hover{border-color:currentColor}
+  td button[aria-pressed=true]{border-color:var(--purple);box-shadow:0 0 0 1px var(--purple)}
+  td small{font:12px/1.2 var(--mono)}
+  td span::before{margin-right:6px;font-weight:750}
+  .pass span::before{content:"✓"}.fail span::before{content:"×";font-size:16px;line-height:0}.invalid span::before{content:"!"}
+  .inspector{margin-top:18px;overflow:hidden}
+  .toolbar{border-bottom:1px solid var(--rule);gap:12px;padding:15px 22px;flex-wrap:wrap}
+  h2{font-size:20px;line-height:1.3;letter-spacing:-.55px;overflow-wrap:anywhere}
+  .slash{color:#9aa3b5;font-weight:400;padding:0 8px}
+  .links{gap:16px;font-size:13px;font-weight:620}
+  .link:hover{text-decoration:underline}
+  .download{background:#332a78;color:white;display:inline-flex;gap:7px;align-items:center;border-radius:8px;padding:8px 12px}
+  .download:hover{background:#4c3dc0}
+  .detail{display:grid;grid-template-columns:minmax(0,1.58fr) minmax(335px,1fr)}
+  .view{min-width:0;border-right:1px solid var(--rule)}
+  .stage{position:relative;background:radial-gradient(#c6cbdf .8px,transparent .9px) 0 0/16px 16px,#eef0f7;display:grid;place-items:center;padding:18px 14px 14px}
+  #plot{display:block;max-width:100%;width:100%;height:auto;max-height:352px;overflow:visible}
+  .legend{gap:14px;font-size:12px;color:#4a556d;flex-wrap:wrap;justify-content:center;margin-top:6px}
+  .legend span{display:inline-flex;align-items:center;gap:5px}
+  .stroke{border-top:3px solid var(--purple);width:17px}
+  .tail{border-top:2px dashed var(--bad)}
+  .scrub{gap:16px;padding:15px 22px;border-top:1px solid var(--rule)}
+  #play{display:grid;place-items:center;width:32px;height:32px;border-radius:50%;color:white;background:var(--purple);flex:none}
+  #play:hover{background:#392e99}
+  #time{min-width:0;margin:0;width:100%;accent-color:var(--purple);cursor:pointer}
+  #stamp{white-space:nowrap;font:13px var(--mono);color:var(--muted)}
+  #readout{padding:22px;min-width:0}
+  .badge{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;gap:8px}
+  h3{font-size:clamp(23px,2.1vw,29px);line-height:1.22;letter-spacing:-.9px;margin:8px 0}
+  #reason{font-size:15px;color:#49566e;line-height:1.55;overflow-wrap:anywhere}
+  dl{display:flex;gap:24px;flex-wrap:wrap;margin:21px 0}
+  dt{font-size:12px;color:var(--muted);margin-bottom:2px}
+  dd{font-weight:640;font-size:19px;letter-spacing:-.45px}
+  #live{border-top:1px solid var(--rule);padding-top:15px}
+  #live .spread{gap:8px;flex-wrap:wrap}
+  #live strong{font-size:14px;font-weight:620}
+  #jump{font-size:13px;font-weight:580}
+  #hit{font:13px var(--mono);margin:9px 0 13px;overflow-wrap:anywhere}
+  .lane{display:grid;grid-template-columns:64px 1fr 49px;align-items:center;gap:6px;font-size:13px;color:#48546b;margin-top:9px}
+  .lane output{text-align:right;font-size:12px}
+  .track{background:#eef1f7;position:relative;height:11px;border-radius:3px}
+  .track span{position:absolute;top:0;bottom:0;background:#7563df;border-radius:2px}
+  #switched span{background:#19927f}
+  #available span{background:#4774af}
+  #onTarget span{background:#9b5891}
+  .track i{position:absolute;top:-3px;bottom:-3px;width:2px;background:#192338;box-shadow:0 0 0 1px white}
+  .empty{font-size:16px;font-weight:600;color:var(--muted);padding:72px 0}
+  .subline{padding:12px 22px;font-size:13px;border-top:1px solid var(--rule);color:var(--muted);overflow-wrap:anywhere}
+  details{margin:14px 0 0}
+  summary{cursor:pointer;font-size:14px;font-weight:600;overflow-wrap:anywhere}
+  pre{padding:16px;background:#20253b;color:#e5edff;font:13px/1.45 var(--mono);overflow:auto;border-radius:10px}
+  footer{margin:14px 0 26px}
+  @media(max-width:950px){
+    .detail{grid-template-columns:minmax(0,1.25fr) minmax(310px,1fr)}
+    #readout{padding:16px}dl{gap:15px}
+    .view{display:flex;flex-direction:column}.stage{flex:1} #plot{max-height:310px}
+    .tablewrap{padding-left:6px;padding-right:6px}td{min-width:135px}th{min-width:116px}
+    td button{font-size:13px;padding:9px 6px}td small{font-size:11px}
+  }
+  @media(max-width:770px){
+    .detail{display:block}.view{border:0;border-bottom:1px solid var(--rule)}
+    .tablewrap{padding:10px 12px}.tablewrap table,.tablewrap tbody{display:block}
+    thead{display:none}tbody tr{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+    tbody tr+tr{margin-top:12px}th{grid-column:1/-1;max-width:none;min-width:0;font-size:14px}
+    th:first-child{width:auto}td{min-width:0}
+    td button{display:grid;grid-template-columns:auto auto;gap:4px;font-size:12px;text-align:left;padding:6px;align-content:start;height:100%}
+    td button::before{content:attr(data-label);grid-column:1/-1;color:var(--ink);font-weight:600;font-size:12px}
+    .brand{flex-wrap:wrap}#info{font-size:11px;margin:0;padding-left:10px}.summary{gap:14px;font-size:13px}
+    header{padding:16px 0 12px;gap:9px}.toolbar,.scrub,.subline{padding:12px 14px}
+    .inspector{margin-top:12px}.stage{padding:10px 4px}.legend{gap:9px;font-size:11px}
+    .scrub{gap:10px}.links{gap:10px}.download{padding:7px 9px}h2{font-size:18px}
+  }
+  @media(max-width:365px){td button{grid-template-columns:1fr}td small{font-size:10px}}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1 class="brand"><svg width="31" height="31" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 5v22M5 5l22 22M27 5v22" stroke="currentColor" stroke-width="3.8"/><path d="M8 5h16v16" stroke="currentColor" stroke-width="1.8" stroke-dasharray="3 3"/><g fill="currentColor"><circle cx="5" cy="5" r="4"/><circle cx="27" cy="27" r="4"/></g></svg>Hoverpaths <span id="info"></span></h1>
+    <div class="summary" id="summary"></div>
+  </header>
+  <section class="tablewrap">
+    <table aria-label="Select a run to inspect"><thead id="kinds"></thead><tbody id="matrix"></tbody></table>
+  </section>
+  <section class="inspector" aria-label="Path inspector">
+    <div class="toolbar">
+      <h2 id="caseName" aria-live="polite"></h2>
+      <div class="links">
+        <a id="raw" class="link">Trace JSON</a>
+        <a id="save" class="download"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 1v9m-4-4 4 4 4-4M2 10v4h12v-4" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>Save test case</a>
+      </div>
+    </div>
+    <div class="detail">
+      <div class="view">
+        <div class="stage">
+          <svg id="plot" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Observed mouse path on the initial layout"></svg>
+          <p class="empty" id="empty" hidden>No valid path to display</p>
+          <div class="flex legend" id="legend">
+            <span id="layout"></span><span><i class="stroke"></i>Observed path</span>
+            <span id="after"><i class="stroke tail"></i>After failure</span>
+          </div>
+        </div>
+        <div class="flex scrub" id="scrub">
+          <button id="play" type="button" aria-label="Play trace"></button>
+          <input type="range" aria-label="Inspect trace at time in milliseconds" id="time" min="0" step="0.1">
+          <output id="stamp"></output>
+        </div>
+      </div>
+      <div id="readout">
+        <div id="badge" class="badge"></div>
+        <h3 id="headline"></h3>
+        <p id="reason"></p>
+        <dl id="metrics"></dl>
+        <div id="live">
+          <div class="flex spread"><strong>At the cursor</strong><button id="jump" class="link"></button></div>
+          <div id="hit"></div>
+          <div class="lane">Original<div id="active" class="track"></div><output id="activeText"></output></div>
+          <div class="lane">Sibling<div id="switched" class="track"></div><output id="switchedText"></output></div>
+          <div class="lane">Target<div id="available" class="track"></div><output id="availableText"></output></div>
+          <div class="lane">Target hit<div id="onTarget" class="track"></div><output id="onTargetText"></output></div>
+        </div>
+      </div>
+    </div>
+    <div class="subline" id="notes"></div>
+  </section>
+  <details><summary id="file"></summary><pre id="config"></pre></details>
+  <footer>Cell times show the verdict time or switch lag from input, including browser scheduling. Playback uses samples at ¼ speed. Changes between samples can be missed.</footer>
+</main>
+<script id="data" type="application/json"><!--DATA--></script>
+<script>
+/*CLIENT*/
+</script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+{
+  "name": "Transit",
+  "url": "http://127.0.0.1:4173/",
+  "menu": {
+    "open": "#open",
+    "trigger": "#trains",
+    "sibling": "#buses",
+    "target": "#harbor",
+    "panels": { "trigger": "#rail", "sibling": "#road" }
+  }
+}

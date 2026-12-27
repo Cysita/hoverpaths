@@ -1,0 +1,21 @@
+{
+  "name": "hoverpaths",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Reproduce submenu dropouts and slow sibling switches with Playwright.",
+  "type": "module",
+  "exports": "./src/index.mjs",
+  "scripts": {
+    "demo": "node cli.mjs --demo",
+    "check": "node cli.mjs",
+    "serve": "node examples/serve.mjs",
+    "test": "node --test test/hoverpaths.test.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "playwright": "1.60.0"
+  }
+}

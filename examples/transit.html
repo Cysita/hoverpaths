@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Transit · Horizontal menu example</title>
+<style>
+  body { width: 620px; margin: 12vh auto; font: 16px/1.5 system-ui,sans-serif; color: #17263c }
+  button { background:#e8edf4; border:0; padding:0; width:150px; height:58px; color:inherit; font:inherit }
+  #open { color:white; background:#194e73; border-radius:6px; margin-bottom:12px }
+  section { background:#f1f7fb; height:90px; padding: 0 10px }
+  section button { height:90px; background:transparent }
+  button:hover { background:#badbe7 }
+  p { color:#4b6479 }
+</style>
+<h1>Transit</h1>
+<p>Open the routes, hover Trains and move diagonally to Harbor.</p>
+<button id="open">Routes</button>
+<nav hidden aria-label="Routes">
+  <button id="trains">Trains</button><button id="buses">Buses</button>
+  <section id="rail" hidden>
+    <button>Airport</button><button>Midtown</button><button>Park</button><button id="harbor">Harbor</button>
+  </section>
+  <section id="road" hidden>
+    <button>Canal</button><button>Stadium</button><button>Gardens</button><button>Ridge</button>
+  </section>
+</nav>
+<output></output>
+<script>
+  const find = id => document.getElementById(id)
+  find('open').onclick = () => { document.querySelector('nav').hidden = false }
+  function show(id) {
+    find('rail').hidden = id !== 'rail'
+    find('road').hidden = id !== 'road'
+  }
+  find('trains').onpointerenter = () => show('rail')
+  find('buses').onpointerenter = () => show('road')
+  for (const button of document.querySelectorAll('section button')) {
+    button.onclick = () => { document.querySelector('output').textContent = button.textContent }
+  }
+</script>
+</html>
