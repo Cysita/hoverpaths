@@ -2,20 +2,44 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzMSIgaGVpZ2h0PSIzMSIgdmlld0JveD0iMCAwIDMyIDMyIiBmaWxsPSJub25lIiBhcmlhLWhpZGRlbj0idHJ1ZSI+PHBhdGggZD0iTTUgNXYyMk01IDVsMjIgMjJNMjcgNXYyMiIgc3Ryb2tlPSIjNTY0NGViIiBzdHJva2Utd2lkdGg9IjMuOCIvPjxwYXRoIGQ9Ik04IDVoMTZ2MTYiIHN0cm9rZT0iIzU2NDRlYiIgc3Ryb2tlLXdpZHRoPSIxLjgiIHN0cm9rZS1kYXNoYXJyYXk9IjMgMyIvPjxnIGZpbGw9IiM1NjQ0ZWIiPjxjaXJjbGUgY3g9IjUiIGN5PSI1IiByPSI0Ii8+PGNpcmNsZSBjeD0iMjciIGN5PSIyNyIgcj0iNCIvPjwvZz48L3N2Zz4=">
-<title>Hoverpaths · Palette playground</title>
+<meta name="referrer" content="no-referrer">
+<title>Hoverpaths · Try three submenu behaviors by hand</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIGNvbG9yPSIjNTU0MWQ5IiB3aWR0aD0iMzEiIGhlaWdodD0iMzEiIHZpZXdCb3g9IjAgMCAzMiAzMiIgZmlsbD0ibm9uZSIgYXJpYS1oaWRkZW49InRydWUiPjxwYXRoIGQ9Ik01IDV2MjJNNSA1bDIyIDIyTTI3IDV2MjIiIHN0cm9rZT0iY3VycmVudENvbG9yIiBzdHJva2Utd2lkdGg9IjMuOCIvPjxwYXRoIGQ9Ik04IDVoMTZ2MTYiIHN0cm9rZT0iY3VycmVudENvbG9yIiBzdHJva2Utd2lkdGg9IjEuOCIgc3Ryb2tlLWRhc2hhcnJheT0iMyAzIi8+PGcgZmlsbD0iY3VycmVudENvbG9yIj48Y2lyY2xlIGN4PSI1IiBjeT0iNSIgcj0iNCIvPjxjaXJjbGUgY3g9IjI3IiBjeT0iMjciIHI9IjQiLz48L2c+PC9zdmc+">
+<link rel="canonical" href="https://cysita.github.io/hoverpaths/playground.html">
+<meta name="description" content="Move from Dawn to Hibiscus. Compare instant switching, a fixed delay and directional grace, then replay the matching Chromium recording.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Hoverpaths">
+<meta property="og:url" content="https://cysita.github.io/hoverpaths/playground.html">
+<meta property="og:title" content="Hoverpaths · Try three submenu behaviors by hand">
+<meta property="og:description" content="Move from Dawn to Hibiscus. Compare instant switching, a fixed delay and directional grace, then replay the matching Chromium recording.">
+<meta property="og:image" content="https://cysita.github.io/hoverpaths/preview.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A recorded diagonal path from Dawn to Hibiscus. A red cross marks where the adjacent row took over.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Hoverpaths · Try three submenu behaviors by hand">
+<meta name="twitter:description" content="Move from Dawn to Hibiscus. Compare instant switching, a fixed delay and directional grace, then replay the matching Chromium recording.">
+<meta name="twitter:image" content="https://cysita.github.io/hoverpaths/preview.png">
+<meta name="twitter:image:alt" content="A recorded diagonal path from Dawn to Hibiscus. A red cross marks where the adjacent row took over.">
 <style>
   *{box-sizing:border-box}
   body{margin:0;background:#f6f7fa;color:#1b2536;font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif}
   main{width:min(980px,94%);margin:auto}
   header,.brand,.status,.legend,label,.option,.row,.controls{display:flex;align-items:center}
   header{padding:26px 0;justify-content:space-between;border-bottom:1px solid #dce0ea}
+  header,nav{gap:12px;flex-wrap:wrap}
+  nav{display:flex;align-items:center;gap:18px;font-size:14px}
+  a{color:#4930b8;text-decoration:none;font-weight:620}a:hover{text-decoration:underline}
+  nav a:last-child{color:#192338}
   .brand{gap:10px;font-size:21px;font-weight:720;letter-spacing:-.8px}
   .brand svg{color:#5541d9}
   .caption,.hex,code{font:13px/1.4 ui-monospace,Consolas,monospace;color:#637085}
   h1{font-size:clamp(34px,5vw,52px);letter-spacing:-.055em;line-height:1.05;margin:36px 0 12px}
   p{margin:0;color:#536075}
   .controls{margin:24px 0 18px;gap:18px;flex-wrap:wrap}
+  .task{display:flex;align-items:center;flex-wrap:wrap;gap:10px 18px;margin:0 0 16px}
+  .task select{background:white;border:1px solid #c8ccdb;border-radius:8px;color:#332a78;padding:7px 10px;font-family:inherit;font-size:14px;font-weight:600}
+  #instruction{font-size:15px;flex:1 1 380px}
   .modes{display:flex;padding:4px;background:#e7e9f2;border-radius:11px;gap:4px}
   label{cursor:pointer;position:relative}
   label input{position:absolute;opacity:0}
@@ -42,15 +66,21 @@
     .bench{padding:28px 5px}.paper{padding:4px}.row,.option{padding:0 6px;gap:6px;font-size:14px}.swatch,.token{width:23px;height:23px}
     .hex{display:none}#shelf{gap:4px}.caption{font-size:11px}.controls{gap:10px}
     label span{padding:7px 10px}.row:after{width:5px;height:5px}
+    header{padding:14px 0}nav{font-size:13px;gap:12px}h1{margin-top:21px}
+    .controls{margin:16px 0 12px}.task{gap:8px;margin-bottom:12px}
+  }
+  @media(max-width:380px){
+    label span{font-size:13px;padding:7px}.row,.option{font-size:13px;gap:4px;padding:0 4px}
+    .token,.swatch{width:18px;height:18px}
   }
 </style>
 <main>
   <header>
     <div class="brand"><svg width="31" height="31" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 5v22M5 5l22 22M27 5v22" stroke="currentColor" stroke-width="3.8"/><path d="M8 5h16v16" stroke="currentColor" stroke-width="1.8" stroke-dasharray="3 3"/><g fill="currentColor"><circle cx="5" cy="5" r="4"/><circle cx="27" cy="27" r="4"/></g></svg>Hoverpaths</div>
-    <span class="caption">Palette playground</span>
+    <nav><a id="report">Replay this path</a><a href="https://github.com/Cysita/hoverpaths">GitHub</a></nav>
   </header>
   <h1>Can you reach Hibiscus?</h1>
-  <p>Hover Dawn, then head straight for its last color. Now try switching from Dawn to Reef.</p>
+  <p>Use a mouse to compare three ways a submenu can respond as you cross another row.</p>
   <div class="controls">
     <div class="modes" role="radiogroup" aria-label="Switch behavior">
       <label><input type="radio" name="mode" value="instant"><span>Instant</span></label>
@@ -59,6 +89,15 @@
     </div>
     <p id="note"></p>
   </div>
+  <div class="task">
+    <select aria-label="Path to try" id="route">
+      <option value="elbow">Elbow</option>
+      <option value="diagonal" selected>Diagonal</option>
+      <option value="pause">Pause on sibling</option>
+      <option value="switch">Quick switch</option>
+    </select>
+    <p id="instruction"></p>
+  </div>
   <div class="bench">
     <div id="shelf">
       <div id="rows" class="paper"></div>
@@ -66,7 +105,7 @@
     </div>
   </div>
   <div class="status"><output id="status" aria-live="polite"></output><span class="caption">Click a color to pin it here.</span></div>
-  <footer>Want to see where a path breaks? Run <code>npm run demo</code> in the repository and open <code>hoverpaths-report/index.html</code>.</footer>
+  <footer>Replay opens the matching recorded example. Your movements stay on this page. <a href="https://github.com/Cysita/hoverpaths#check-your-own-menu">Check your own menu with Playwright</a></footer>
 </main>
 <script>
   const palettes = [
@@ -150,11 +189,35 @@
     document.querySelector('#note').textContent = descriptions[mode]
     show(0)
   }
-  const initial = new URL(location.href).searchParams.get('mode') || 'instant'
-  for (const input of document.querySelectorAll('input')) {
-    input.checked = input.value === initial
-    input.addEventListener('change', () => reset(input.value))
+  const instructions = {
+    elbow: 'Hover Dawn, move right to Shell, then straight down to Hibiscus.',
+    diagonal: 'Hover Dawn, then move straight to Hibiscus. Which palette is open when you arrive?',
+    pause: 'Move from Dawn toward Hibiscus. Pause briefly on Reef before continuing.',
+    switch: 'Hover Dawn, then move straight down to Reef. How soon do its colors appear?'
   }
-  reset(Object.hasOwn(descriptions, initial) ? initial : 'instant')
+  const route = document.querySelector('#route')
+  const inputs = document.querySelectorAll('input[name=mode]')
+  const report = document.querySelector('#report')
+  // The source fixture lives in demo/. Generated demos place the two files together.
+  const reportPath = location.pathname.endsWith('/playground.html')
+    ? (location.protocol === 'file:' ? './index.html' : './')
+    : 'https://cysita.github.io/hoverpaths/'
+  function choose() {
+    const initial = new URL(location.href).searchParams.get('mode')
+    const match = /^#(instant|delay|aim)-(elbow|diagonal|pause|switch)$/.exec(location.hash)
+    const next = match ? match[1] : (Object.hasOwn(descriptions, initial) ? initial : 'instant')
+    route.value = match ? match[2] : 'diagonal'
+    for (const input of inputs) input.checked = input.value === next
+    document.querySelector('#instruction').textContent = instructions[route.value]
+    document.querySelector('h1').textContent = route.value === 'switch' ? 'How fast can you switch to Reef?' : 'Can you reach Hibiscus?'
+    report.href = reportPath + '#' + next + '-' + route.value
+    reset(next)
+  }
+  for (const input of inputs) {
+    input.addEventListener('change', () => { location.hash = input.value + '-' + route.value })
+  }
+  route.onchange = () => { location.hash = mode + '-' + route.value }
+  window.addEventListener('hashchange', choose)
+  choose()
 </script>
 </html>
