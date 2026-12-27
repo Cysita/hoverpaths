@@ -8,7 +8,7 @@ import { pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
 import { chromium } from 'playwright'
 import { probe } from '../src/index.mjs'
-import { localURL, routeConfig, menuConfig, plan } from '../src/routes.mjs'
+import { localURL, routeConfig, menuConfig, plan, suiteConfig } from '../src/routes.mjs'
 import { verdict } from '../src/verdict.mjs'
 
 let browser
@@ -56,10 +56,96 @@ test('rejects external URLs, credentials, typos and degenerate inputs', () => {
   assert.throws(() => menuConfig({ ...menu, state: { attribute: 'x', mode: 'absent' } }), /Unknown/)
   assert.throws(() => routeConfig({ kind: 'switch', backtrackPx: 8 }), /Unknown/)
   assert.throws(() => routeConfig({ kind: 'diagonal', backtrackPx: 0 }), /backtrackPx/)
+  for (const errors of [null, true, { console: 'false' }, { fail: 1 }, { includeText: true }]) {
+    assert.throws(() => suiteConfig({ demo: 'aim', menu, errors }), /errors/)
+  }
   assert.throws(() => plan({
     trigger: { x: 0, y: 0, width: 100, height: 20 }, sibling: { x: 0, y: 50, width: 100, height: 20 },
     target: { x: 200, y: 0, width: 100, height: 20 }
   }, routeConfig('diagonal')), /misses the sibling/)
+})
+
+const checkErrors = { errors: { console: true, fail: true } }
+
+test('runtime events are scoped to the route and hold, redacted and safe on a reused Page', async t => {
+  const page = await fixture(t, `
+    a.onpointerenter = () => { console.error('setup'); throw Error('warmup') }
+    b.onpointerenter = () => { console.warn('ignored'); throw Error('private-exception') }
+    document.querySelector('#dest').onpointermove = e => {
+      if (e.clientY === 224) setTimeout(() => console.error('private-log', { value: 'private-arg' }), 35)
+    }
+  `)
+  const observed = []
+  page.on('pageerror', e => observed.push(e.message))
+  page.on('console', msg => observed.push(msg.type()))
+  const listeners = () => ['pageerror', 'console'].map(key => page.listeners(key))
+  const original = listeners()
+  const plain = await probe(page, menu)
+  assert.equal(plain.status, 'pass')
+  assert.equal(plain.code, 'reached')
+  assert.equal(plain.errors.console, null)
+  assert.equal(plain.errors.pageerror, 1)
+  assert.deepEqual(listeners(), original)
+  assert.deepEqual(observed, ['error', 'warmup', 'warning', 'private-exception', 'error'])
+
+  const strict = await probe(page, menu, 'diagonal', checkErrors)
+  assert.deepEqual([strict.status, strict.code, strict.pathCode], ['fail', 'runtime', 'reached'])
+  assert.equal(strict.at.hit, 'target')
+  assert.deepEqual(listeners(), original)
+  const { events } = strict.errors
+  assert.deepEqual(events.map(e => e.type), ['pageerror', 'console'])
+  assert.ok(events[0].t >= 0 && events[0].t < strict.travelMs)
+  assert.ok(events[1].t > strict.travelMs && events[1].t <= strict.totalMs)
+  assert.ok(events.every(event => Object.keys(event).sort().join() === 't,type'))
+  assert.doesNotMatch(JSON.stringify([plain, strict]), /private-|ignored|warmup"/)
+  await page.evaluate(() => console.error('after hold'))
+  assert.equal(strict.errors.console, 1)
+  assert.equal(observed.length, 11)
+})
+
+test('console monitoring is opt-in, including for the switch hold', async t => {
+  const page = await fixture(t, `
+    b.onpointerenter = () => {
+      switchRow()
+      setTimeout(() => console.error('cleanup'), 210)
+    }
+  `)
+  const first = await probe(page, menu, 'switch', { errors: { fail: true } })
+  assert.equal(first.code, 'switched')
+  assert.deepEqual(first.errors, { pageerror: 0, console: null, events: [] })
+  await page.evaluate(() => { a.dataset.active = 'yes'; b.dataset.active = 'no' })
+  const second = await probe(page, menu, 'switch', checkErrors)
+  assert.deepEqual([second.code, second.pathCode], ['runtime', 'switched'])
+  assert.ok(second.latencyMs <= second.route.budgetMs)
+  assert.equal(second.errors.console, 1)
+  assert.ok(second.errors.events[0].t > second.travelMs + 100)
+})
+
+test('error bursts keep per-channel counts and never mask a path failure or invalid input', async t => {
+  for (const [change, code] of [['switchRow()', 'diverted'], ['b.after(b.cloneNode())', 'input']]) {
+    const page = await fixture(t, `
+      b.onpointerenter = () => {
+        ${change}
+        for (let i = 0; i < 37; i++) console.error('repeat', i)
+        throw Error('also failed')
+      }
+    `)
+    const result = await probe(page, menu, 'diagonal', checkErrors)
+    assert.equal(result.code, code)
+    assert.equal(result.status, code === 'input' ? 'invalid' : 'fail')
+    assert.equal(result.errors.console, 37)
+    assert.equal(result.errors.pageerror, 1)
+    assert.equal(result.errors.events.length, 33)
+    assert.equal(result.errors.events.at(-1).type, 'pageerror')
+    assert.equal(page.listenerCount('pageerror') + page.listenerCount('console'), 0)
+  }
+})
+
+test('listeners are removed when the Page closes during a move', async t => {
+  const page = await fixture(t, 'b.onpointerenter = () => { throw Error("interrupt") }')
+  page.once('pageerror', () => page.close())
+  assert.equal((await probe(page, menu, 'diagonal', checkErrors)).status, 'invalid')
+  assert.equal(page.listenerCount('pageerror') + page.listenerCount('console'), 0)
 })
 
 test('presence markers work with portalled content mounted only when open', async t => {
@@ -205,7 +291,7 @@ test('an actual sibling hit counts at a fractional edge of its initial rectangle
   assert.ok(r.latencyMs >= 229)
 })
 
-test('CLI on an independent horizontal menu: report, offline replay and exit codes', async t => {
+async function cliReport(t) {
   const root = resolve('hoverpaths-report')
   await mkdir(root, { recursive: true })
   const temp = await mkdtemp(join(root, 'test-'))
@@ -213,6 +299,61 @@ test('CLI on an independent horizontal menu: report, offline replay and exit cod
     assert.equal(dirname(temp), root)
     await rm(temp, { recursive: true, force: true })
   })
+  const run = async (path, expected, ...flags) => {
+    const output = await promisify(execFile)(process.execPath, ['cli.mjs', path, '--out', temp, ...flags])
+      .catch(error => error)
+    assert.equal(output.code ?? 0, expected, output.stderr || output.stdout)
+    return { ...JSON.parse(await readFile(join(temp, 'results.json'))), stdout: output.stdout }
+  }
+  return { temp, run }
+}
+
+test('CLI error flags survive case export, trace inspection and private replay', async t => {
+  const { temp, run } = await cliReport(t)
+  const json = 'examples/errors.json'
+  const warning = await run(json, 0, '--console-errors')
+  assert.match(warning.stdout, /PASS.*reached.*pageerror=1 console.error=1/)
+  const page = await browser.newPage()
+  t.after(() => page.close())
+  page.setDefaultTimeout(2500)
+  await page.goto(pathToFileURL(join(temp, 'index.html')).href)
+  assert.equal(await page.locator('#errorMode').innerText(), 'Report only')
+  assert.equal(await page.locator('#events button').count(), 2)
+  assert.match(await page.locator('#matrix').innerText(), /2 errors/)
+
+  const result = await run(json, 1, '--console-errors', '--fail-on-error')
+  assert.match(result.stdout, /FAIL.*runtime \(reached\).*pageerror=1 console.error=1/)
+  const [{ config, trace }] = result.cases
+  assert.deepEqual(config.errors, checkErrors.errors)
+  await page.reload()
+  assert.equal(await page.locator('#share, #practice, a[href^="http"]').count(), 0)
+  assert.equal(await page.locator('#headline').innerText(), 'Target reached with errors')
+  assert.equal(await page.locator('#after').isVisible(), false)
+  assert.equal(await page.locator('#errorTrack .marker').count(), 2)
+  for (const [i, event] of trace.errors.events.entries()) {
+    await page.locator('#events button').nth(i).click()
+    assert.equal(Number(await page.locator('#time').inputValue()), event.t)
+  }
+  assert.match(await page.locator('#hit').innerText(), /target/)
+  await page.locator('#jump').click()
+  assert.equal(Number(await page.locator('#time').inputValue()), trace.at.t)
+  await page.locator('#test').click()
+  const spec = await page.locator('#code').innerText()
+  assert.match(spec, /case-01.json/)
+  assert.doesNotMatch(spec, /#textures|Stale preview/)
+  await page.keyboard.press('Escape')
+  const save = page.waitForEvent('download')
+  await page.locator('#save').click()
+  const path = join(temp, 'saved.json')
+  await (await save).saveAs(path)
+  assert.deepEqual(JSON.parse(await readFile(path)), config)
+  const replay = await run(path, 1)
+  assert.equal(replay.cases[0].trace.code, 'runtime')
+  assert.deepEqual(replay.cases[0].trace.errors.events.map(e => e.type), ['pageerror', 'console'])
+})
+
+test('CLI on an independent horizontal menu: report, offline replay and exit codes', async t => {
+  const { temp, run } = await cliReport(t)
   const html = await readFile('examples/transit.html')
   const server = createServer((req, res) => res.writeHead(200, { 'Content-Type': 'text/html' }).end(html))
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
@@ -221,12 +362,6 @@ test('CLI on an independent horizontal menu: report, offline replay and exit cod
   config.url = 'http://127.0.0.1:' + server.address().port
   config.name = '</script><script>window.injected = true</script>'
   const input = join(temp, 'input.json')
-  const run = async (path, expected) => {
-    const output = await promisify(execFile)(process.execPath, ['cli.mjs', path, '--out', temp])
-      .catch(error => error)
-    assert.equal(output.code ?? 0, expected, output.stderr || output.stdout)
-    return JSON.parse(await readFile(join(temp, 'results.json')))
-  }
   await writeFile(input, JSON.stringify(config))
   const { cases } = await run(input, 1)
   assert.deepEqual(cases.map(c => c.trace.code), ['reached', 'diverted', 'diverted', 'switched'])

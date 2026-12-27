@@ -79,14 +79,20 @@ export function routeConfig(input) {
   return cfg
 }
 
+export function errorConfig(input = {}) {
+  object(input, ['console', 'fail'], 'errors')
+  for (const key of Object.keys(input)) check(typeof input[key] === 'boolean', 'errors.' + key + ' must be a boolean')
+  return { console: false, fail: false, ...input }
+}
+
 export function suiteConfig(input) {
-  object(input, ['name', 'demo', 'url', 'menu', 'routes', 'viewport'], 'config')
+  object(input, ['name', 'demo', 'url', 'menu', 'routes', 'viewport', 'errors'], 'config')
   check(('url' in input) !== ('demo' in input), 'Provide either url or demo')
   if ('url' in input) {
     string(input.url, 'url')
     localURL(input.url)
   } else {
-    check(['instant', 'delay', 'aim'].includes(input.demo), 'Unknown demo mode')
+    check(['instant', 'delay', 'aim', 'stale', 'clean'].includes(input.demo), 'Unknown demo mode')
   }
   const { name = input.demo || 'Local menu', viewport = { width: 1200, height: 800 },
     routes = defaults } = input
@@ -94,7 +100,9 @@ export function suiteConfig(input) {
   object(viewport, ['width', 'height'], 'viewport')
   for (const dim of ['width', 'height']) integer(viewport[dim], 100, 4096, 'viewport.' + dim)
   check(Array.isArray(routes) && routes.length > 0, 'routes must be a nonempty array')
-  return { ...input, name, viewport, menu: menuConfig(input.menu), routes: routes.map(routeConfig) }
+  const config = { ...input, name, viewport, menu: menuConfig(input.menu), routes: routes.map(routeConfig) }
+  if ('errors' in input) config.errors = errorConfig(input.errors)
+  return config
 }
 
 export function anchor(box, [x, y]) {

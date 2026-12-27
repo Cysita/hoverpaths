@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hoverpaths · Brush preview fixture</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:12vh auto;width:534px;color:#192338;background:#f6f7fa;font:16px/1.45 "Segoe UI",Arial,sans-serif}
+  h1{font-size:28px;letter-spacing:-1px;margin:0}
+  p{margin:8px 0 24px;color:#49566e}
+  main{display:grid;grid-template-columns:228px 1fr;gap:10px;align-items:start}
+  section{background:white;border:1px solid #d8ddea;padding:7px;border-radius:12px;box-shadow:0 4px 12px #2339680f}
+  button{border:0;border-radius:7px;width:100%;height:54px;background:transparent;color:inherit;font:inherit;
+    display:flex;align-items:center;text-align:left;justify-content:space-between;padding:0 16px;font-weight:550}
+  button:hover{background:#f2f4fa}
+  [aria-expanded]::after{content:"";width:7px;height:7px;border:solid currentColor;border-width:2px 2px 0 0;transform:rotate(45deg)}
+  [aria-expanded=true]{color:#4930b8;background:#edeaff}
+  .pending{box-shadow:inset 3px 0 #cc8740}
+  svg{width:84px;height:30px;fill:#216e68}
+</style>
+<h1>Brush preview</h1>
+<p>Move from Brushes across Textures to Chisel. Compare with a right turn that skips Textures. The brush list stays open on both paths.</p>
+<main>
+  <section aria-label="Tools">
+    <button id="brushes" aria-expanded="true">Brushes</button>
+    <button id="textures" aria-expanded="false">Textures</button>
+  </section>
+  <section aria-label="Brushes">
+    <button>Round<svg viewBox="0 0 84 30"><path d="M7 22Q24 1 42 14T77 8" stroke="#216e68" stroke-width="7" fill="none" stroke-linecap="round"/></svg></button>
+    <button>Flat<svg viewBox="0 0 84 30"><path d="M4 12L80 6V19L4 25Z"/></svg></button>
+    <button>Taper<svg viewBox="0 0 84 30"><path d="M4 23Q24 -7 80 10Q42 10 15 26Z"/></svg></button>
+    <button id="chisel">Chisel<svg viewBox="0 0 84 30"><path d="M5 25L17 9L81 5L69 21Z"/></svg></button>
+  </section>
+</main>
+<script>
+  // Only the stored value changes. The buggy preview keeps an ID where both
+  // the highlight and its deferred cleanup expect an element.
+  const stale = new URL(location.href).searchParams.get('mode') === 'stale'
+  let pending, timer
+  document.querySelector('#textures').onpointerenter = event => {
+    pending = stale ? event.currentTarget.id : event.currentTarget
+    pending.classList.add('pending')
+  }
+  document.querySelector('#chisel').onpointermove = () => {
+    if (!pending) return
+    clearTimeout(timer)
+    timer = setTimeout(() => {
+      try { pending.classList.remove('pending') }
+      catch (error) { console.error(error) }
+      pending = null
+    }, 45)
+  }
+</script>
+</html>

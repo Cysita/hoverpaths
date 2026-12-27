@@ -1,12 +1,13 @@
 {
   "name": "hoverpaths",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
-  "description": "Reproduce submenu dropouts and slow sibling switches with Playwright.",
+  "description": "Replay submenu dropouts, slow switches and browser errors along Playwright mouse paths.",
   "type": "module",
   "exports": "./src/index.mjs",
   "scripts": {
     "demo": "node cli.mjs --demo",
+    "demo:errors": "node cli.mjs --demo-errors",
     "pages": "node scripts/pages.mjs",
     "check": "node cli.mjs",
     "serve": "node examples/serve.mjs",

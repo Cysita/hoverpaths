@@ -2,9 +2,9 @@
 
 **Will the submenu survive a diagonal move? Can the next row still open quickly?** Test both with the same Playwright mouse, then take the failing path back to your suite.
 
-[See the diagonal fail](https://cysita.github.io/hoverpaths/#instant-diagonal) · [Try it by hand](https://cysita.github.io/hoverpaths/playground.html#instant-diagonal) · [Run a Base UI menu](#try-a-real-base-ui-menu) · [简体中文](README.zh-CN.md)
+[See the diagonal fail](https://cysita.github.io/hoverpaths/#instant-diagonal) · [Reached with errors](https://cysita.github.io/hoverpaths/errors.html#stale-diagonal) · [Try it by hand](https://cysita.github.io/hoverpaths/playground.html#instant-diagonal) · [Run a Base UI menu](#try-a-real-base-ui-menu) · [简体中文](README.zh-CN.md)
 
-Compare that diagonal with [a slow switch](https://cysita.github.io/hoverpaths/#delay-switch) and [a successful crossing](https://cysita.github.io/hoverpaths/#aim-diagonal). The online report replays 12 Chromium recordings. Choose **Playwright test** on any path to download a regression test for local use.
+Compare that diagonal with [a slow switch](https://cysita.github.io/hoverpaths/#delay-switch) and [a successful crossing](https://cysita.github.io/hoverpaths/#aim-diagonal). The main report replays 12 Chromium recordings. Choose **Playwright test** on any path to download a regression test for local use.
 
 [![Real Chromium run. Instant switching loses the submenu on two paths. A fixed delay keeps it open but misses the quick-switch budget.](docs/report.png)](https://cysita.github.io/hoverpaths/#instant-diagonal)
 
@@ -12,7 +12,7 @@ The red × marks the first observed loss on this diagonal. The dashed part shows
 
 ## Try it
 
-[Download the v0.2.0 source ZIP](https://github.com/Cysita/hoverpaths/archive/refs/tags/v0.2.0.zip) and extract it, or clone this repository. See [what changed in v0.2.0](https://github.com/Cysita/hoverpaths/releases/tag/v0.2.0). In the root folder, run these commands with **Node.js 22+** and npm.
+[Download the v0.3.0 source ZIP](https://github.com/Cysita/hoverpaths/archive/refs/tags/v0.3.0.zip) and extract it, or clone this repository. See [what changed in v0.3.0](https://github.com/Cysita/hoverpaths/releases/tag/v0.3.0). In the root folder, run these commands with **Node.js 22+** and npm.
 
 ```sh
 npm ci
@@ -31,6 +31,32 @@ Open **`hoverpaths-report/index.html`** directly in a browser. Choose **Try by h
 These are the **expected outcomes of the demo**, including three deliberate failures. The directional example grants 240 ms of grace when moving right. Try increasing `pauseMs` to 350 in its saved pause case to see the limit. None of these toy policies is a production recommendation.
 
 **[React Aria case study · One 8 px move or two 4 px moves?](docs/case-studies/react-aria-submenu.md)** A separate Playwright script clicked the same destination after each gesture. With a 24-step diagonal and no added wait, the action fired 3/3 times after one nudge and 0/3 after two. The built-in demo checks hover and hit testing only.
+
+## Catch errors on a successful path
+
+**All four paths reach Chisel.** On the [broken diagonal](https://cysita.github.io/hoverpaths/errors.html#stale-diagonal), the preview stores a button ID where it needs the button. Select **pageerror** to inspect the crossing over Textures, then **console.error** to see cleanup fail while the mouse is already on Chisel. Compare the [same path after the fix](https://cysita.github.io/hoverpaths/errors.html#clean-diagonal) or [turn before crossing](https://cysita.github.io/hoverpaths/errors.html#stale-elbow). [Screenshot](docs/errors.png) · [Fixture](demo/preview.html)
+
+Run `npm run demo:errors` and open `hoverpaths-report/errors/index.html`. This separate demo expects one failure. To compare policies on just the broken diagonal, run these commands in order.
+
+```sh
+npm run check -- examples/errors.json --out hoverpaths-report/warn
+npm run check -- examples/errors.json --console-errors --fail-on-error --out hoverpaths-report/strict
+npm run check -- hoverpaths-report/strict/case-01.json --out hoverpaths-report/again
+```
+
+The first check exits **0** with `pass / reached` and one page error. The next two exit **1** with `fail / runtime`, `pathCode: "reached"` and both errors. Saved JSON and downloaded tests keep the settings. Add `"errors": { "console": true, "fail": true }` beside `menu` in your own JSON to enable both flags.
+
+| Setting | Behavior |
+| --- | --- |
+| Default | Count Playwright [pageerror](https://playwright.dev/docs/api/class-page#page-event-page-error) notifications. Keep the path verdict and exit code. |
+| `--console-errors` | Also count [console messages](https://playwright.dev/docs/api/class-consolemessage#console-message-type) of type `error`, including browser diagnostics. Warnings and ordinary logs are ignored. |
+| `--fail-on-error` | Fail an otherwise passing path on any monitored error. Existing path failures and invalid observations keep their codes. The original path verdict point, switch lag and travel time stay intact. |
+
+**Window and timing.** Listeners run on this Page from the acknowledgement that recording has started until the final hold ends, including pauses. Navigation, the optional launcher click, setup hover, warmup and screenshot are outside the window. Times mark receipt in Node, approximately aligned to the browser's route clock. Delivery can lag or cross a window boundary. Background work on the same page can contribute. An error near a move does not establish its cause. Compare a control path and use [Playwright Trace Viewer](https://playwright.dev/docs/trace-viewer#console) locally for message details.
+
+**Data.** `trace.errors` contains counts (`console: null` means off) and the first 32 receipt times per channel as `{ type, t }` in milliseconds. Repeated events count separately. The listener never reads message text, arguments, URLs or stacks. It removes only its own listeners, including on interruption.
+
+The [TDesign Vue Next report](https://github.com/Tencent/tdesign-vue-next/pull/7206#issuecomment-8113326353) that motivated this check described errors on mouse-down and cleanup despite a successful selection. This original brush example reproduces the diagnostic gap with mouse movement alone. Hoverpaths never clicks the destination. [Try a separate mouse-only TDesign case](#tdesign-dropdown-in-12-or-13-steps).
 
 ## Turn a recording into a regression test
 
@@ -93,6 +119,24 @@ npm run check -- hoverpaths-report/artwork/case-05.json --out hoverpaths-report/
 
 On one local Chromium 148 run with Base UI 1.10.0 and React 18.3.1, the elbow, diagonal and 8 px reverse start reached PDF. A 120 ms pause closed the original submenu. The switch took 142 ms in this run and 169 ms in another, crossing the 160 ms budget. Exit **1** is possible. These are observations of this fixture, with no claim about other apps or versions.
 
+### TDesign Dropdown in 12 or 13 steps
+
+The optional [local probe](examples/tdesign.mjs) clicks only the launcher, then moves from A to B in 220 ms of requested travel. Both runs start at (97, 153) and end at (141, 167) on the layout measured here. One extra step changes where the mouse first hits B.
+
+| Steps | First hit on B | TDesign Vue Next 1.21.1, three runs each |
+| --- | --- | --- |
+| 12 | (108, 157) | Switched 3/3 without errors |
+| 13 | (111, 157) | Both menus closed 3/3. Each run kept the `unsettled` verdict and recorded one `pageerror`. |
+
+Run from the checkout root after installing Playwright. The first command installs the optional example in a separate directory. If you already have the releases, skip it and pass the Vue and TDesign `dist` directories to the script, in that order.
+
+```sh
+npm install --prefix hoverpaths-report/tdesign --ignore-scripts --no-save --no-package-lock vue@3.5.41 tdesign-vue-next@1.21.1
+node examples/tdesign.mjs
+```
+
+Exit **1** is expected on the layout above. Windows, headless Chromium 148, 960 × 680, two 82 × 28 px rows. Different font metrics can change the path. In a separate in-memory comparison, applying only the [trigger assignment change](https://github.com/Tencent/tdesign-vue-next/commit/a632e622bfc658e73b36a03b3178c3ba375ea1da) to the same release made both routes switch 3/3 without errors. The script runs the files you provide unchanged. The full upstream PR was not built.
+
 ### Shape the path
 
 Omit `routes` to run all four presets. To compare speeds, angles or budgets, add top-level options like these to the same JSON object.
@@ -133,7 +177,7 @@ npm run check -- hoverpaths-report/case-02.json --out hoverpaths-report/replay
 
 The second demo case should fail again with exit **1**. `results.json` contains the planned coordinates, observed moves, state transitions, hit categories, verdict and timing for every case. **Trace JSON** exports just the selected observation. To replay, use the case file. It applies the saved fractions and timing requests to the current layout.
 
-**CLI exit codes** are `0` for all passing cases, `1` for a behavioral failure and `2` for invalid setup, input or execution. Only `--demo` checks an expected mix of passes and failures. Use `--headed` to see the browser. Matching files in the output directory are replaced. See `node cli.mjs --help`.
+**CLI exit codes** are `0` for all passing cases, `1` for a path failure or a failed error check and `2` for invalid setup, input or execution. The fixed `--demo` and `--demo-errors` suites check their expected outcomes. Use `--headed` to see the browser. Matching files in the output directory are replaced. See `node cli.mjs --help`.
 
 ### Inside Playwright Test
 
@@ -149,7 +193,7 @@ test.use({ viewport: saved.viewport })
 
 test('file submenu stays open during transit', async ({ page }) => {
   await page.goto(saved.url)
-  const result = await probe(page, saved.menu, saved.routes[0])
+  const result = await probe(page, saved.menu, saved.routes[0], { errors: saved.errors })
   expect(result.status, result.code + ' — ' + result.detail).toBe('pass')
 })
 ```
@@ -168,11 +212,11 @@ Each CLI case runs in a fresh Chromium context. Hoverpaths freezes the opening g
 
 **Privacy.** Use only trusted pages you control. The CLI accepts HTTP(S) on `localhost`, `127.0.0.1` or `[::1]`, disables service workers and rejects external requests it intercepts. Use separate network isolation if needed. Hoverpaths has no telemetry or upload. Reports and replays contain names, selectors, the full configured URL and interaction data. Avoid secrets in URLs or selectors. Custom checks use only element bounds for the graphic unless `--snapshots` is enabled. The demo includes cropped initial screenshots. Review artifacts before sharing.
 
-**Sharing.** Only the fixed `--demo` suite offers **Copy demo link**, which copies the public URL with one built-in path ID. Custom reports and single-case replays have no share control, leave the address unchanged and keep the configuration out of copied test code.
+**Sharing.** Only the two fixed demos offer **Copy demo link**, which copies the public URL with one built-in path ID. Custom reports and single-case replays have no share control, leave the address unchanged and keep the configuration out of copied test code.
 
 Before sharing, inspect `*.local.json`, `case-*.json`, `trace-*.json`, the HTML and JSON in `hoverpaths-report/`, and Playwright's `test-results/`, `playwright-report/` and `blob-report/`. Failed tests can save **page text** in `test-results/**/error-context.md` even with screenshots off. Git ignores these default paths here. Keep custom `--out` folders under `hoverpaths-report/` or exclude them separately.
 
-**Static preview.** `npm run pages` reruns the demo, refreshes the two images in `docs/` and prints a fresh `pages/` directory containing only the two linked HTML files, preview image, license and `.nojekyll`. It does not publish. Share only this directory, never its parent or a mixed report folder.
+**Static preview.** `npm run pages` runs both demos, refreshes three images in `docs/` and prints a fresh `pages/` directory containing three linked HTML files, two previews, the license and `.nojekyll`. It does not publish. Share only this directory, never its parent or a mixed report folder.
 
 ## Why this exists
 
@@ -183,8 +227,9 @@ Before sharing, inspect `*.local.json`, `case-*.json`, `trace-*.json`, the HTML 
 ```sh
 npm test
 npm run demo
+npm run demo:errors
 ```
 
-The tests cover invalid selectors, transient hit loss, a recovered dropout, blocked switches, synchronous and delayed handlers, fractional edges, a horizontal loopback fixture, HTML export, downloaded case replay and CLI exit codes. The demo checks twelve real Chromium runs against the matrix above.
+The tests cover invalid selectors, transient hit loss, a recovered dropout, blocked switches, synchronous and delayed handlers, fractional edges, a horizontal loopback fixture, error timing and privacy, listener cleanup, HTML export, downloaded case replay and CLI exit codes. The demos check twelve palette runs and four brush runs in Chromium.
 
 [MIT](LICENSE) © Cysita

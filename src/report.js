@@ -1,5 +1,7 @@
 const $ = id => document.getElementById(id)
 const { browser, cases, showcase } = JSON.parse($('data').textContent)
+const errorDemo = showcase?.errorDemo
+const errorCount = trace => trace.errors ? trace.errors.pageerror + (trace.errors.console ?? 0) : 0
 const labels = { elbow: 'Elbow', diagonal: 'Diagonal', pause: 'Pause on sibling', switch: 'Quick switch' }
 const tracks = ['active', 'switched', 'available', 'onTarget']
 const flag = (sample, key) => key === 'onTarget' ? sample.hit === 'target' : sample[key]
@@ -46,13 +48,18 @@ const ids = showcase ? cases.map(({ config }) => config.demo + '-' + config.rout
 
 function publicControls() {
   const nav = add(document.querySelector('header'), 'nav', undefined, 'links')
-  const practice = add(nav, 'a', 'Try by hand', 'link')
-  practice.id = 'practice'
+  if (!errorDemo) add(nav, 'a', 'Try by hand', 'link').id = 'practice'
+  if (document.documentElement.hasAttribute('data-site')) {
+    add(nav, 'a', errorDemo ? 'Menu policies' : 'Error demo', 'link').href = errorDemo
+      ? './index.html#instant-diagonal' : './errors.html#stale-diagonal'
+  }
   add(nav, 'a', 'Test your menu', 'link').href = showcase.repo + '#check-your-own-menu'
   add(nav, 'a', 'GitHub', 'link').href = showcase.repo
   const intro = $('intro')
   intro.hidden = false
-  add(intro, 'p', '12 recorded runs. Select a path to replay it. Three failures are intentional.')
+  add(intro, 'p', errorDemo
+    ? 'All four paths reach Chisel. Select the stale diagonal to inspect both errors.'
+    : '12 recorded runs. Select a path to replay it. Three failures are intentional.')
   intro.append($('summary'))
   const paths = add(intro, 'button', 'Show paths', 'link')
   paths.id = 'paths'
@@ -104,6 +111,10 @@ test.use({ viewport: saved.viewport, serviceWorkers: 'block', acceptDownloads: f
 
 test('submenu ' + saved.routes[0].kind, async ({ page }) => {
   const result = await replayCase(page, saved)
+  if (result.errors?.events.length) {
+    const { pageerror, console: consoleErrors } = result.errors
+    console.warn('Hoverpaths browser errors', { pageerror, consoleErrors })
+  }
   expect(result.status, result.code + ' — ' + result.detail).toBe('pass')
 })
 `
@@ -122,6 +133,8 @@ test('submenu ' + saved.routes[0].kind, async ({ page }) => {
   $('assertion').textContent = trace.status === 'fail'
     ? 'This assertion expects a pass. Reproducing the recorded failure turns the test red.'
     : 'This assertion expects the same path to pass. Timing can vary between runs.'
+  $('assertion').textContent += config.errors?.fail
+    ? ' Monitored browser errors also fail this test.' : ' Browser errors are diagnostic only.'
   download('spec', 'hoverpaths.spec.mjs', code, 'text/javascript')
 }
 
@@ -151,7 +164,7 @@ function matrix() {
     add($('summary'), 'span', count + ' ' + status, 'key ' + status)
   }
   const headings = add($('kinds'), 'tr')
-  add(headings, 'th', 'Menu policy').scope = 'col'
+  add(headings, 'th', errorDemo ? 'Brush menu' : 'Menu policy').scope = 'col'
   let row
   for (const [index, { trace, config, group }] of cases.entries()) {
     const label = config.routes[0].label || labels[config.routes[0].kind]
@@ -161,12 +174,16 @@ function matrix() {
       add(row, 'th', config.name).scope = 'row'
     }
     const button = add(add(row, 'td'), 'button', undefined, trace.status)
-    const outcome = titles[trace.code]?.[0] || 'Invalid'
+    const outcome = titles[trace.pathCode || trace.code]?.[0] || 'Invalid'
+    const count = errorCount(trace)
+    const warning = count ? count + (count === 1 ? ' error' : ' errors') : ''
     button.dataset.label = label
-    button.setAttribute('aria-label', config.name + ' · ' + label + ' · ' + outcome)
+    button.setAttribute('aria-label', [config.name, label, outcome, warning, count && trace.status].filter(Boolean).join(' · '))
     const timing = trace.latencyMs ?? trace.at?.t
-    add(button, 'span', outcome)
-    add(button, 'small', timing == null ? '—' : ms(timing))
+    const runtime = trace.code === 'runtime'
+    add(button, 'span', runtime ? warning : outcome)
+    const metric = add(button, 'small', timing == null ? '—' : ms(timing))
+    if (count) add(metric, 'b', runtime ? outcome : warning)
     button.title = trace.detail
     button.onclick = () => {
       if (!showcase) return select(index)
@@ -207,7 +224,7 @@ function draw(trace) {
   }
   const purple = '#5138dd'
   const red = '#d21f43'
-  const failed = trace.status === 'fail'
+  const failed = trace.status === 'fail' && trace.code !== 'runtime'
   // A pointerenter may precede the pointermove at the same location.
   const split = failed ? Math.max(0, moves.findIndex(p => p.x === at.x && p.y === at.y)) : moves.length - 1
   const size = Math.max(0.6, Math.max(frame.width / 585, frame.height / 340))
@@ -259,12 +276,47 @@ function timeline(trace) {
   }
 }
 
+function diagnostics(trace, config) {
+  const { errors } = trace
+  const count = errorCount(trace)
+  const usable = trace.status !== 'invalid'
+  $('events').replaceChildren()
+  $('errorTrack').replaceChildren()
+  $('errorLane').hidden = !usable || !count
+  $('diagnostics').hidden = !errors || (showcase && !errorDemo && !count)
+  if ($('diagnostics').hidden) return
+  $('counts').textContent = 'Page errors ' + errors.pageerror + '  ·  Console ' +
+    (errors.console === null ? 'off' : 'errors ' + errors.console)
+  $('errorMode').textContent = config.errors?.fail ? 'Fail on error' : 'Report only'
+  $('errorNote').textContent = count
+    ? 'Approximate receipt times. Other activity on the tested page can also produce errors.' : ''
+  if (!usable || !count) return
+  $('errorTotal').textContent = count + ' total'
+  for (const { type, t } of errors.events) {
+    const marker = add($('errorTrack'), 'b', undefined, 'marker ' + type)
+    marker.style.left = 100 * t / trace.totalMs + '%'
+    const button = add($('events'), 'button')
+    const label = (type === 'console' ? 'console.error' : 'pageerror') + ' · ~' + ms(t)
+    button.setAttribute('aria-label', 'Jump to ' + label)
+    button.append(marker.cloneNode(), label)
+    button.onclick = () => { playback(false); scrub(t) }
+  }
+  add($('errorTrack'), 'i')
+  if (count > errors.events.length) $('errorNote').textContent += ' First 32 times per channel shown.'
+}
+
 function scrub(t) {
   const { samples, totalMs } = selected
   const sample = t === selected.at.t ? selected.at : samples.findLast(s => s.t <= t) || samples[0]
   $('time').value = t
   $('stamp').textContent = ms(t) + ' / ' + ms(totalMs)
   $('hit').textContent = '(' + sample.x + ', ' + sample.y + ') · Hit ' + sample.hit
+  if (!$('errorLane').hidden) {
+    $('errorTrack').lastChild.style.left = 100 * t / totalMs + '%'
+    selected.errors.events.forEach((event, i) => {
+      $('events').children[i].setAttribute('aria-pressed', String(t === event.t))
+    })
+  }
   for (const key of tracks) {
     $(key).lastChild.style.left = 100 * t / totalMs + '%'
     const output = $(key + 'Text')
@@ -300,7 +352,7 @@ function select(index) {
   if ($('testDialog').open) $('testDialog').close()
   if (showcase) {
     const hash = '#' + ids[index]
-    $('practice').href = './playground.html' + hash
+    if (!errorDemo) $('practice').href = './playground.html' + hash
     $('share').textContent = 'Copy demo link'
     $('shareFallback').hidden = true
     $('shareFallback').value = showcase.home + hash
@@ -316,9 +368,16 @@ function select(index) {
   const timing = trace.latencyMs != null
     ? 'switch lag ' + trace.latencyMs + ' ms'
     : trace.at && (route.kind === 'switch' ? 'at ' : '') + ms(trace.at.t)
-  $('badge').textContent = trace.status + (timing ? ' · ' + timing : '')
-  $('headline').textContent = titles[trace.code]?.[1] || 'Check the setup'
-  $('reason').textContent = trace.detail
+  const runtime = trace.code === 'runtime'
+  const prefix = runtime && trace.pathCode === 'reached' ? 'reached in ' : ''
+  $('badge').textContent = trace.status + (timing ? ' · ' + prefix + timing : '')
+  $('headline').textContent = runtime
+    ? (trace.pathCode === 'switched' ? 'Switched with errors' : 'Target reached with errors')
+    : titles[trace.code]?.[1] || 'Check the setup'
+  $('reason').textContent = errorDemo && runtime
+    ? 'The preview stored a button ID. Highlighting Textures threw an exception. Cleaning up the highlight logged a second error.'
+    : trace.detail
+  $('jump').textContent = runtime ? 'Jump to path verdict' : 'Jump to verdict'
   $('file').textContent = 'Reproduce with ' + file
   $('config').textContent = 'npm run check -- ' + file + ' --out hoverpaths-replay\n\n' + JSON.stringify(config, null, 2)
   $('notes').textContent = [route.steps + ' steps', route.durationMs + ' ms requested travel',
@@ -334,12 +393,14 @@ function select(index) {
   download('raw', file.replace('case-', 'trace-'), { browser, config, trace: noImage })
   download('save', file, config)
   prepareTest(cases[index])
+  diagnostics(trace, config)
   const ok = trace.status !== 'invalid'
   for (const name of ['plot', 'legend', 'live', 'scrub', 'metrics']) $(name).toggleAttribute('hidden', !ok)
   $('empty').hidden = ok
   if (!ok) return
   $('metrics').replaceChildren()
   for (const [key, value] of [['Travel', ms(trace.travelMs)], ['Moves', trace.moves.length - 1],
+    runtime ? ['First error', '~' + ms(trace.errors.events[0].t)] :
     [trace.entryMs != null ? 'Switch lag' : 'First loss',
       trace.entryMs != null ? (trace.latencyMs != null ? ms(trace.latencyMs) : '—') :
         (trace.status === 'fail' ? ms(trace.at.t) : '—')]]) {
@@ -354,7 +415,6 @@ function select(index) {
 }
 
 $('time').oninput = event => { playback(false); scrub(Number(event.target.value)) }
-$('jump').textContent = 'Jump to verdict'
 $('jump').onclick = () => { playback(false); scrub(selected.at.t) }
 $('play').onclick = () => {
   if (player) return playback(false)
@@ -363,7 +423,8 @@ $('play').onclick = () => {
 }
 
 matrix()
-const first = Math.max(0, cases.findIndex(item => item.trace.status !== 'pass'))
+const failure = cases.findIndex(item => item.trace.status !== 'pass')
+const first = failure >= 0 ? failure : Math.max(0, cases.findIndex(item => errorCount(item.trace)))
 if (showcase) {
   publicControls()
   const openPath = () => {

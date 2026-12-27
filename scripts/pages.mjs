@@ -1,4 +1,4 @@
-// Prepare only the fixed demo in a fresh directory. Never collect local reports.
+// Prepare only the fixed demos in a fresh directory. Never collect local reports.
 import { execFileSync } from 'node:child_process'
 import { copyFile, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
@@ -10,6 +10,7 @@ const output = resolve('hoverpaths-report')
 await mkdir(output, { recursive: true })
 const run = await mkdtemp(join(output, 'recording-'))
 execFileSync(process.execPath, ['cli.mjs', '--demo', '--out', run], { stdio: 'inherit' })
+execFileSync(process.execPath, ['cli.mjs', '--demo-errors', '--out', join(run, 'errors')], { stdio: 'inherit' })
 const site = join(run, 'pages')
 await mkdir(site)
 await writeFile(join(site, '.nojekyll'), '')
@@ -18,14 +19,19 @@ await copyFile('LICENSE', join(site, 'LICENSE'))
 for (const [file, title, description] of [
   ['index.html', 'Hoverpaths · Replay submenu failures with Playwright',
     'Inspect 12 recorded mouse paths. See why a diagonal move closes a submenu, compare switch delays and download a Playwright regression test.'],
+  ['errors.html', 'Hoverpaths · Target reached with errors',
+    'All four paths reach the same brush. Jump to a page exception during the crossing and a console error during cleanup. Replay the fix with Playwright.'],
   ['playground.html', 'Hoverpaths · Try three submenu behaviors by hand',
     'Move from Dawn to Hibiscus. Compare instant switching, a fixed delay and directional grace, then replay the matching Chromium recording.']
 ]) {
-  const html = await readFile(join(run, file), 'utf8')
+  const errors = file === 'errors.html'
+  const html = await readFile(errors ? join(run, 'errors', 'index.html') : join(run, file), 'utf8')
   const mark = html.match(/class="brand"><svg(.*?)<\/svg>/s)[1]
   const icon = '<svg xmlns="http://www.w3.org/2000/svg" color="#5541d9"' + mark + '</svg>'
   const url = file === 'index.html' ? home : home + file
-  const alt = 'A recorded diagonal path from Dawn to Hibiscus. A red cross marks where the adjacent row took over.'
+  const alt = errors ? 'The mouse reached Chisel. Two error markers appear on the timeline below the brush menu.'
+    : 'A recorded diagonal path from Dawn to Hibiscus. A red cross marks where the adjacent row took over.'
+  const image = home + (errors ? 'errors.png' : 'preview.png')
   const head = `<title>${title}</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,${Buffer.from(icon).toString('base64')}">
 <link rel="canonical" href="${url}">
@@ -35,21 +41,26 @@ for (const [file, title, description] of [
 <meta property="og:url" content="${url}">
 <meta property="og:title" content="${title}">
 <meta property="og:description" content="${description}">
-<meta property="og:image" content="${home}preview.png">
+<meta property="og:image" content="${image}">
 <meta property="og:image:width" content="1200">
-<meta property="og:image:height" content="630">
+${errors ? '' : '<meta property="og:image:height" content="630">'}
 <meta property="og:image:alt" content="${alt}">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="${title}">
 <meta name="twitter:description" content="${description}">
-<meta name="twitter:image" content="${home}preview.png">
+<meta name="twitter:image" content="${image}">
 <meta name="twitter:image:alt" content="${alt}">`
-  await writeFile(join(site, file), html.replace(/<title>.*?<\/title>/, () => head))
+  const styled = html.replace('<html lang="en">', '<html lang="en" data-site>')
+  await writeFile(join(site, file), styled.replace(/<title>.*?<\/title>/, () => head))
 }
 
 const browser = await chromium.launch()
 try {
   const page = await browser.newPage({ viewport: { width: 1200, height: 924 } })
+  await page.goto(pathToFileURL(join(site, 'errors.html')).href + '#stale-diagonal')
+  await page.locator('#events button').first().click({ timeout: 3000 })
+  await page.screenshot({ path: 'docs/errors.png', fullPage: true })
+  await copyFile('docs/errors.png', join(site, 'errors.png'))
   const report = pathToFileURL(join(site, 'index.html')).href
   await page.goto(report + '#delay-switch')
   await page.waitForSelector('#practice[href$="#delay-switch"]', { timeout: 3000 })

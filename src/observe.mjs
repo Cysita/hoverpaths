@@ -159,6 +159,7 @@ export function observe(menu) {
       moves.push({ ...stamp(), hit: state.hit })
       observer.observe(document, { attributes: true, subtree: true, childList: true })
       tick()
+      return relative(performance.now())
     },
     finish() {
       dispose()

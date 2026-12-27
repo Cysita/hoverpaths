@@ -1,0 +1,6 @@
+{
+  "demo": "stale",
+  "name": "Stale preview",
+  "menu": { "trigger": "#brushes", "sibling": "#textures", "target": "#chisel" },
+  "routes": [{ "kind": "diagonal", "from": [0.62, 0.5], "to": [0.59, 0.5] }]
+}

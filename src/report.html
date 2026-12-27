@@ -52,6 +52,7 @@
   td button:hover{border-color:currentColor}
   td button[aria-pressed=true]{border-color:var(--purple);box-shadow:0 0 0 1px var(--purple)}
   td small{font:12px/1.2 var(--mono)}
+  td small b{display:block;margin-top:3px;font:600 12px/1.2 "Segoe UI",Arial,sans-serif;color:var(--warm)}
   td span::before{margin-right:6px;font-weight:750}
   .pass span::before{content:"✓"}.fail span::before{content:"×";font-size:16px;line-height:0}.invalid span::before{content:"!"}
   .inspector{margin-top:18px;overflow:hidden}
@@ -95,6 +96,17 @@
   #available span{background:#4774af}
   #onTarget span{background:#9b5891}
   .track i{position:absolute;top:-3px;bottom:-3px;width:2px;background:#192338;box-shadow:0 0 0 1px white}
+  .diagnostics{border-top:1px solid var(--rule);padding:16px 22px;font-size:13px}
+  #errorSummary{gap:6px 12px;flex-wrap:wrap;color:#414e66}
+  #errorMode{color:var(--muted)}
+  #events{flex-wrap:wrap;gap:7px;max-height:121px;overflow:auto;margin:10px -4px;padding:4px}
+  #events:empty{display:none}
+  #events button{padding:7px 10px;display:inline-flex;align-items:center;gap:9px;font:13px var(--mono);
+    border-radius:7px;border:1px solid #e2d5c0;background:#fff9ed;color:#603a0e}
+  #events button:hover,#events [aria-pressed=true]{border-color:currentColor;background:#ffebbf}
+  .marker{width:9px;height:9px;background:var(--bad);transform:rotate(45deg);border-radius:1px}
+  .marker.console{background:#a76200;border-radius:50%}
+  .track .marker{position:absolute;top:1px;margin-left:-4px;box-shadow:0 0 0 1px white}
   .empty{font-size:16px;font-weight:600;color:var(--muted);padding:72px 0}
   .subline{padding:12px 22px;font-size:13px;border-top:1px solid var(--rule);color:var(--muted);overflow-wrap:anywhere}
   details{margin:14px 0 0}
@@ -128,6 +140,7 @@
     .brand{flex-wrap:wrap}#info{font-size:11px;margin:0;padding-left:10px}.summary{gap:14px;font-size:13px}
     header{padding:16px 0 12px;gap:9px}.toolbar,.scrub,.subline{padding:12px 14px}
     .inspector{margin-top:12px}.stage{padding:10px 4px}.legend{gap:9px;font-size:11px}
+    .diagnostics{padding:12px 14px}
     .scrub{gap:10px}.links{gap:10px 14px}.download{padding:7px 9px}h2{font-size:18px}
     #intro{font-size:13px;margin:0 0 10px;line-height:1.35}nav.links{gap:15px;font-size:13px}
     #paths{display:block;font-size:13px;font-weight:650;padding:5px 0}
@@ -172,6 +185,11 @@
           <input type="range" aria-label="Inspect trace at time in milliseconds" id="time" min="0" step="0.1">
           <output id="stamp"></output>
         </div>
+        <section class="diagnostics" id="diagnostics" aria-label="Browser errors" hidden>
+          <div class="flex spread" id="errorSummary"><strong id="counts"></strong><span id="errorMode"></span></div>
+          <div id="events" class="flex" role="group" aria-label="Jump to an error"></div>
+          <p class="faint" id="errorNote"></p>
+        </section>
       </div>
       <div id="readout">
         <div id="badge" class="badge"></div>
@@ -185,6 +203,7 @@
           <div class="lane">Sibling<div id="switched" class="track"></div><output id="switchedText"></output></div>
           <div class="lane">Target<div id="available" class="track"></div><output id="availableText"></output></div>
           <div class="lane">Target hit<div id="onTarget" class="track"></div><output id="onTargetText"></output></div>
+          <div class="lane" id="errorLane" hidden>Errors<div id="errorTrack" class="track" aria-hidden="true"></div><output id="errorTotal"></output></div>
         </div>
       </div>
     </div>
